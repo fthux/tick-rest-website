@@ -1,0 +1,62 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  transition: background .25s, box-shadow .25s;
+}
+.scrolled .header {
+  background: #ffffffe8;
+  backdrop-filter: blur(20px);
+  box-shadow: 0 1px 0 #00000010;
+}
+.header nav, .brand, .nav-links, .nav-actions, .language-trigger {
+  display: flex;
+  align-items: center;
+}
+.header nav { height: var(--header-height); justify-content: space-between; gap: 20px; }
+.brand { gap: 10px; font-size: 22px; font-weight: 650; letter-spacing: -.045em; width: fit-content; white-space: nowrap; }
+.brand img { border-radius: 24%; }
+.nav-links, .nav-actions { gap: clamp(20px, 2.6vw, 36px); font-size: 14px; color: var(--muted); }
+.nav-links a, .nav-actions > a:first-child, .language-trigger { padding-block: 13px; }
+.nav-actions .quick-install { min-height: 38px; font-size: 14px; padding: 0 18px; }
+:root:not(.past-intro) .nav-links, :root:not(.past-intro) .quick-install { display: none; }
+.language-picker { position: relative; }
+.language-trigger { gap: 6px; min-height: 44px; }
+.language-trigger[aria-expanded=true] svg { transform: rotate(180deg); }
+.language-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 165px;
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  padding: 6px;
+  background: var(--paper);
+  box-shadow: 0 12px 32px #00000018;
+}
+.language-menu a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  outline-offset: -2px;
+}
+.language-menu a:hover { background: var(--surface); }
+.language-menu [aria-checked=true] { background: var(--selected); color: var(--ink); }
+.language-menu [aria-checked=false] .language-check { visibility: hidden; }
+.language-picker[data-keyboard=true] :focus { outline: 2px solid var(--rust); }
+.language-picker[data-keyboard=false] :focus { outline: none; }
+.no-js .language-trigger { display: none; }
+@media (max-width: 850px) {
+  .nav-links { display: none; }
+}
+@media (max-width: 600px) {
+  .brand { font-size: 18px; gap: 7px; }
+  .brand img { width: 29px; height: 29px; }
+  .nav-actions { font-size: 13px; gap: 15px; }
+  .header nav { gap: 8px; }
+  .past-intro .nav-actions > a:first-child { display: none; }
+  .nav-actions .quick-install { font-size: 13px; padding-inline: 13px; }
+}

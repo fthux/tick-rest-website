@@ -4,13 +4,13 @@ export const languageFromPath = path => /^\/zh-CN(?:\/|$)/i.test(path) ? 'zh-CN'
 export const metadata = {
   en: {
     title: 'Tick Rest — A little pause. A better day.',
-    description: 'A free, lightweight break reminder for Mac. Rest your eyes, stretch, and build a healthier routine. Install with Homebrew. Windows version in development.',
+    description: 'A free, lightweight Mac break reminder built natively with Swift, SwiftUI and AppKit. Rest your eyes and stretch. Install with Homebrew. Windows version in development.',
     locale: 'en_US', image: '/og-image.png', imageAlt: 'Tick Rest — A little pause. A better day.',
   },
   'zh-CN': {
-    title: 'Tick Rest — 休息一小会，让一天更美好。',
-    description: 'Tick Rest 是免费、轻量的 Mac 原生休息提醒应用，帮助你定时远眺、伸展和起身活动。推荐通过 Homebrew 安装，Windows 版正在开发中。',
-    locale: 'zh_CN', image: '/og-image-zh-CN.png', imageAlt: 'Tick Rest — 休息一小会，让一天更美好。',
+    title: 'Tick Rest — 抬起头，看看远方。',
+    description: 'Tick Rest 是用 Swift、SwiftUI 和 AppKit 原生开发的免费 Mac 休息提醒工具，提醒你定时远眺、伸展和起身活动。推荐通过 Homebrew 安装，Windows 版正在开发中。',
+    locale: 'zh_CN', image: '/og-image-zh-CN.png', imageAlt: 'Tick Rest — 抬起头，看看远方。',
   },
 };
 export function metaMarkup(language) {

@@ -62,13 +62,15 @@ Wrangler CLI 负责构建产物部署。当前 CLI 没有 Pages 自定义域名�
 
 - `src/copy.js`：英文与简体中文文案。
 - `src/page.js`：浏览器与构建共用的页面模板。
-- `src/main.js`：交互绑定、语言切换、浏览位置和状态保留。
+- 原生开发章节的下载体积来自 `src/page.js` 中的 `macRelease`。更新样本时，同步填写同一版 macOS Release 的版本号和三种 ZIP 的字节数，并更新静态页面测试。页面按十进制 MB 展示压缩包大小，下载链接仍指向最新发布页。
+- `src/main.js`：交互绑定、语言切换、浏览位置和状态保留。首屏共用一块截图区域，点击任一背景或尺寸即可切换，两组选择分别保留。
+- `src/pause.js`：首屏的 20 秒休息体验、倒计时和关闭处理。
 - `src/seo.js`：双语标题、描述、canonical、hreflang、Open Graph 和 Twitter 分享信息。
 - `src/document.js`、`scripts/build-pages.mjs`：生成 `/index.html` 和 `/zh-CN/index.html`，关闭 JavaScript 仍可阅读主要内容。
 - `src/images.js`、`scripts/build-images.mjs`：图片尺寸清单、srcset 与按需加载。
 - `src/language-picker.js`：支持鼠标、触屏和键盘的自定义语言菜单。
 - `src/gallery.js`：四组真实应用截图、浅色／深色切换与放大查看，切换功能和网页语言时保留当前主题。
-- `src/style.css`：响应式布局、滚动进入动效、视差和减少动态效果支持。
+- `src/style.css`：颜色、字体、间距和通用组件。导航、首屏、功能、图库、安装区和休息体验的响应式样式分布在 `src/styles/` 中。
 - `public/images`：来自 `Downloads/hello-test` 的真实截图（压缩为 WebP）及应用图标。
 - `public/og-image.png`、`public/og-image-zh-CN.png`：英文和中文社交分享图。
 - `public/_headers`：静态响应安全策略和缓存配置。
@@ -76,7 +78,7 @@ Wrangler CLI 负责构建产物部署。当前 CLI 没有 Pages 自定义域名�
 
 功能包括提醒方式与背景切换、计划预设展示、真实界面图库（休息方案、工作时段、提醒设置、休息统计）、20 秒休息体验、Homebrew 命令复制、常见问题。图库仅使用独立浅色与深色截图，不重复展示 Mix 合成图；保留原始高清 WebP，并生成较小的响应式版本；页面根据屏幕加载适合的图片，放大查看时读取原始图。网站的交互仅用于演示，不会更改桌面应用的设置。
 
-首屏主按钮跳转到 Homebrew 安装说明，安装区域提供步骤、命令复制和 Homebrew 官网链接。ZIP 下载作为次要入口，链接到 GitHub 最新发布页，不固定具体版本或架构。安装说明解释未加入 Apple 付费开发者计划的成本原因，以及未签名／未公证与首次打开的处理方式；不承诺 Homebrew 可以绕过 Gatekeeper。更新应用功能描述时，应以 macOS 项目 README 和实现为准。静态截图使用原始界面语言，网页语言切换不改变截图内的文字。
+首屏主按钮跳转到 Homebrew 安装说明，次按钮打开 20 秒休息体验。安装区域提供步骤、命令复制和 Homebrew 官网链接。ZIP 下载作为次要入口，链接到 GitHub 最新发布页，不固定具体版本或架构。安装说明解释未加入 Apple 付费开发者计划的成本原因，以及未签名／未公证与首次打开的处理方式。Homebrew 安装也可能遇到 Gatekeeper 提示。更新应用功能描述时，应以 macOS 项目 README 和实现为准。静态截图使用原始界面语言，网页语言切换不改变截图内的文字。
 
 ## 多语言路由与构建
 
