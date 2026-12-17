@@ -13,15 +13,22 @@ export const metadata = {
     locale: 'zh_CN', image: '/og-image-zh-CN.png', imageAlt: 'Tick Rest — 抬起头，看看远方。',
   },
 };
-export function metaMarkup(language) {
-  const m = metadata[language];
-  const url = site + languagePath(language);
+export function metaMarkup(language, demo = false) {
+  const m = { ...metadata[language] };
+  const suffix = demo ? 'demo/' : '';
+  if (demo) {
+    m.title = language === 'en' ? 'Try Tick Rest online' : 'Tick Rest 在线体验';
+    m.description = language === 'en'
+      ? 'Try break reminders, timers and Pomodoro in your browser before installing Tick Rest for Mac.'
+      : '在浏览器里体验 Tick Rest 的休息方案、番茄计时、小窗和全屏提醒，无需安装。';
+  }
+  const url = site + languagePath(language) + suffix;
   return `<title>${m.title}</title>
     <meta name="description" content="${m.description}">
     <link rel="canonical" href="${url}">
-    <link rel="alternate" hreflang="en" href="${site}/">
-    <link rel="alternate" hreflang="zh-CN" href="${site}/zh-CN/">
-    <link rel="alternate" hreflang="x-default" href="${site}/">
+    <link rel="alternate" hreflang="en" href="${site}/${suffix}">
+    <link rel="alternate" hreflang="zh-CN" href="${site}/zh-CN/${suffix}">
+    <link rel="alternate" hreflang="x-default" href="${site}/${suffix}">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Tick Rest">
     <meta property="og:title" content="${m.title}">

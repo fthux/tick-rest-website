@@ -59,6 +59,17 @@ function observeReveals() {
   }
 }
 
+function updateDemoLinks() {
+  const params = new URLSearchParams();
+  if (state.previewSelected) {
+    params.set('style', state.mode ? 'gentle' : 'overlay');
+    params.set('background', ['wallpaper', 'gradient', 'solid'][state.background]);
+    params.set('size', ['normal', 'small', 'mini'][state.size]);
+  }
+  if (state.presetSelected) params.set('plan', ['eye202020', 'fiftyTen', 'pomodoro'][state.preset]);
+  for (const link of document.querySelectorAll('[data-demo]')) link.search = params.toString();
+}
+
 function bindPreview(t) {
   const stage = document.querySelector('#preview-stage');
   const options = document.querySelector('#preview-options');
@@ -83,6 +94,8 @@ function bindPreview(t) {
     state.mode = Number(button.closest('[data-group]').dataset.group);
     const key = state.mode ? 'size' : 'background';
     if (button.hasAttribute('data-preview')) state[key] = Number(button.dataset.preview);
+    state.previewSelected = true;
+    updateDemoLinks();
     markSelection();
 
     // Keep the current frame visible until the latest selection has decoded.
@@ -99,6 +112,7 @@ function bindPreview(t) {
     } catch {
       if (request !== revision || !stage.isConnected) return;
       Object.assign(state, displayed);
+      updateDemoLinks();
       markSelection();
       status.textContent = t.previewError;
       return;
@@ -121,6 +135,8 @@ function bindPresets(t) {
   const buttons = document.querySelectorAll('[data-preset]');
   buttons.forEach(button => button.addEventListener('click', () => {
     state.preset = Number(button.dataset.preset);
+    state.presetSelected = true;
+    updateDemoLinks();
     buttons.forEach(el => el.setAttribute('aria-pressed', el === button));
     document.querySelector('.timer').style.setProperty('--minutes', minutes[state.preset]);
     document.querySelector('#preset-time').textContent = minutes[state.preset];
@@ -149,6 +165,7 @@ function bindCopy(t) {
 function bindPage() {
   const t = content[language];
   bindLanguagePicker((selected, keyboard) => switchLanguage(selected, { keyboard, push: true }));
+  updateDemoLinks();
   bindPreview(t);
   bindPresets(t);
   bindCopy(t);

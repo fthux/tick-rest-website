@@ -49,7 +49,7 @@
 .language-picker[data-keyboard=true] :focus { outline: 2px solid var(--rust); }
 .language-picker[data-keyboard=false] :focus { outline: none; }
 .no-js .language-trigger { display: none; }
-@media (max-width: 850px) {
+@media (max-width: 960px) {
   .nav-links { display: none; }
 }
 @media (max-width: 600px) {

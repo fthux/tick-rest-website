@@ -1,3 +1,4 @@
+import { languagePath } from './seo.js';
 import { content } from './copy.js';
 import { img, heroSizes } from './images.js';
 import { languagePickerMarkup } from './language-picker.js';
@@ -29,6 +30,7 @@ function header(language, t) {
           <a href="#experience">${t.nav[0]}</a>
           <a href="#features">${t.nav[1]}</a>
           <a href="#gallery">${t.nav[2]}</a>
+          <a data-demo href="${languagePath(language)}demo/">${t.demo}</a>
         </div>
         <div class="nav-actions">
           ${external(repo, 'GitHub')}
@@ -64,7 +66,7 @@ function previewGroup(t, state, mode) {
   </div>`;
 }
 
-function hero(t, state) {
+function hero(language, t, state) {
   const { name, alt, className, sizes } = previewSpec(t, state);
   return `<section id="hero" class="hero shell">
     <div class="hero-copy">
@@ -72,7 +74,7 @@ function hero(t, state) {
       <p>${t.intro}</p>
       <div id="pause" class="hero-actions">
         <a class="button" href="#download">${t.install} ${icon('down')}</a>
-        <button id="start-pause" aria-haspopup="dialog">${icon('play')} ${t.pauseButton}</button>
+        <a id="try-demo" data-demo href="${languagePath(language)}demo/">${icon('play')} ${t.demo}</a>
       </div>
     </div>
     <div id="experience" role="region" aria-label="${t.nav[0]}">
@@ -97,6 +99,7 @@ function features(t, preset) {
         <div class="segmented preset-buttons" role="group" aria-label="${t.rhythmTitle}">
           ${t.presets.map((p,i) => `<button data-preset="${i}" aria-pressed="${i===preset}" aria-controls="dial">${p}</button>`).join('')}
         </div>
+        <button id="start-pause" aria-haspopup="dialog">${icon('play')} ${t.pauseButton}</button>
         ${galleryLink(0, 0)}
       </div>
       <div id="dial" aria-live="polite" aria-atomic="true">
@@ -218,7 +221,7 @@ export function renderPage(language, { mode = 0, background = 0, size = 0, prese
   const help = external(`https://support.apple.com/${language === 'en' ? 'en-us' : 'zh-cn'}/102445`, t.appleGuide);
   return `${header(language, t)}
     <main id="main" tabindex="-1">
-      ${hero(t, {mode, background, size})}
+      ${hero(language, t, {mode, background, size})}
       ${features(t, preset)}
       ${nativeSection(t)}
       ${galleryMarkup(language)}

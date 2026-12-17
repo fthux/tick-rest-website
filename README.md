@@ -46,7 +46,7 @@ npx wrangler pages project create pages-tick-rest-website --production-branch ma
 npm run deploy
 ```
 
-`npm run build` 会生成响应式截图、构建 JS/CSS，再输出两种语言的完整静态 HTML。`npm test` 校验静态页面、SEO、资源完整性和图片尺寸。
+`npm run build` 会生成响应式截图、构建 JS/CSS，再输出两种语言的完整静态 HTML。`npm test` 校验静态页面、SEO、资源完整性、图片尺寸、体验路由和计时规则。
 
 `npm run deploy` 会先构建，再执行 `wrangler pages deploy dist --project-name pages-tick-rest-website --branch master`。后续更新使用同一命令。
 
@@ -64,7 +64,7 @@ Wrangler CLI 负责构建产物部署。当前 CLI 没有 Pages 自定义域名�
 - `src/page.js`：浏览器与构建共用的页面模板。
 - 原生开发章节的下载体积来自 `src/page.js` 中的 `macRelease`。更新样本时，同步填写同一版 macOS Release 的版本号和三种 ZIP 的字节数，并更新静态页面测试。页面按十进制 MB 展示压缩包大小，下载链接仍指向最新发布页。
 - `src/main.js`：交互绑定、语言切换、浏览位置和状态保留。首屏共用一块截图区域，点击任一背景或尺寸即可切换，两组选择分别保留。
-- `src/pause.js`：首屏的 20 秒休息体验、倒计时和关闭处理。
+- `src/pause.js`：方案介绍区的 20 秒休息体验、倒计时和关闭处理。
 - `src/seo.js`：双语标题、描述、canonical、hreflang、Open Graph 和 Twitter 分享信息。
 - `src/document.js`、`scripts/build-pages.mjs`：生成 `/index.html` 和 `/zh-CN/index.html`，关闭 JavaScript 仍可阅读主要内容。
 - `src/images.js`、`scripts/build-images.mjs`：图片尺寸清单、srcset 与按需加载。
@@ -78,7 +78,20 @@ Wrangler CLI 负责构建产物部署。当前 CLI 没有 Pages 自定义域名�
 
 功能包括提醒方式与背景切换、计划预设展示、真实界面图库（休息方案、工作时段、提醒设置、休息统计）、20 秒休息体验、Homebrew 命令复制、常见问题。图库仅使用独立浅色与深色截图，不重复展示 Mix 合成图；保留原始高清 WebP，并生成较小的响应式版本；页面根据屏幕加载适合的图片，放大查看时读取原始图。网站的交互仅用于演示，不会更改桌面应用的设置。
 
-首屏主按钮跳转到 Homebrew 安装说明，次按钮打开 20 秒休息体验。安装区域提供步骤、命令复制和 Homebrew 官网链接。ZIP 下载作为次要入口，链接到 GitHub 最新发布页，不固定具体版本或架构。安装说明解释未加入 Apple 付费开发者计划的成本原因，以及未签名／未公证与首次打开的处理方式。Homebrew 安装也可能遇到 Gatekeeper 提示。更新应用功能描述时，应以 macOS 项目 README 和实现为准。静态截图使用原始界面语言，网页语言切换不改变截图内的文字。
+首屏主按钮跳转到 Homebrew 安装说明，次按钮打开在线体验版。安装区域提供步骤、命令复制和 Homebrew 官网链接。ZIP 下载作为次要入口，链接到 GitHub 最新发布页，不固定具体版本或架构。安装说明解释未加入 Apple 付费开发者计划的成本原因，以及未签名／未公证与首次打开的处理方式。Homebrew 安装也可能遇到 Gatekeeper 提示。更新应用功能描述时，应以 macOS 项目 README 和实现为准。静态截图使用原始界面语言，网页语言切换不改变截图内的文字。
+
+## 在线体验
+
+首页和导航的体验链接指向英文 `/demo/` 或中文 `/zh-CN/demo/`。两个入口使用独立的 Vite 构建产物，体验页的脚本、样式和山湖壁纸不会在首页加载。首页主动选择的预设和提醒样式会带入体验页。例如：
+
+- `/zh-CN/demo/?plan=pomodoro&style=gentle&size=mini`
+- `/demo/?plan=eye202020&style=overlay&background=gradient`
+
+支持的参数值见 `src/demo/core/settings.js` 的 `options`。有效参数覆盖对应的本地偏好。切换语言保留当前计时，刷新或关闭页面结束本次计时。体验页使用 localStorage 的 `tickrest.demo.settings` 和 `tickrest.demo.history` 保存设置和最近 1,000 条事件。快速体验会计入统计，示例数据仅用于展示。
+
+`src/demo/core/engine.js` 处理计时、预告、暂停、延后和休息结果。快速体验默认专注 5 秒、预告 3 秒、休息 20 秒，每次延后 5 秒。正常计时按照计划循环，使用设备本地时间判断工作时段。页面内的离席检测仅观察本页操作，切换到后台后浏览器可能延迟提醒。浏览器全屏由用户点击菜单栏按钮触发，默认提醒仅覆盖模拟桌面。
+
+`src/demo/main.js` 负责计时与交互绑定，`ui.js` 渲染双语设置和统计，`shell.js` 提供桌面、拖动和 Web Audio 提示音。静态站点和体验版都通过同一条构建命令发布。修改计时规则时运行 `node --test tests/demo.test.mjs` 前先构建静态页面。
 
 ## 多语言路由与构建
 
@@ -86,7 +99,7 @@ Wrangler CLI 负责构建产物部署。当前 CLI 没有 Pages 自定义域名�
 
 修改原始截图后执行 `npm run build` 即可重建 `*-480w.webp`、`*-960w.webp`、`*-1440w.webp` 和 `src/image-manifest.json`。不手动编辑生成的尺寸清单。添加新截图后，需要在页面或图库中引用它。两个分享 PNG 为独立美术素材，更新文案时按需同步。
 
-`npm run dev` 也会通过同一静态模板提供两种语言，避免开发预览与生产构建不一致。Cloudflare Pages 直接提供两份 HTML，不需要 Worker 或服务器渲染。
+`npm run dev` 也会通过同一静态模板提供两种语言，避免开发预览与生产构建不一致。Cloudflare Pages 直接提供四份 HTML，不需要 Worker 或服务器渲染。
 
 ## 发布前检查
 

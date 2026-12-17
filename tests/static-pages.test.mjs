@@ -66,7 +66,7 @@ test('each language has one responsive hero and six directly selectable reminder
     assert.ok(html.includes(` sizes="${heroSizes}"`));
     assert.equal((html.match(/<img [^>]*src="\/images\/fullscreen-wallpaper.webp"/g) || []).length, 1);
     assert.equal((html.match(/data-preview="/g) || []).length, 6);
-    assert.match(html, /id="start-pause"[\s\S]*id="preview-stage"/);
+    assert.match(html, /id="try-demo"[\s\S]*id="preview-stage"/);
     for (const [, id] of html.matchAll(/(?:href="#|aria-controls=")([^"]+)"/g)) {
       assert.ok(html.includes(`id="${id}"`), `Missing target ${id}`);
     }

@@ -13,6 +13,8 @@ This file provides a guide to official project information. It does not grant ad
 - [English website](https://tick-rest.fthux.com/): Features, screenshots, installation instructions, and frequently asked questions.
 - [简体中文网站](https://tick-rest.fthux.com/zh-CN/): 功能介绍、真实截图、安装说明和常见问题。
 
+- [Interactive demo](https://tick-rest.fthux.com/demo/) · [在线体验](https://tick-rest.fthux.com/zh-CN/demo/)
+
 ## Source and downloads
 
 - [macOS source code and README](https://github.com/fthux/tick-rest-macos): Official source repository and project documentation.
