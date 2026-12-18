@@ -74,3 +74,29 @@ dialog [data-act=dismissResult] { position:absolute; top:12px; right:12px; paddi
 .preview .bl { place-self:end start }
 .preview .bc { place-self:end center }
 .preview .br { place-self:end }
+
+#screen.wallpaper,.preview.wallpaper {
+  background:linear-gradient(rgb(0 0 0 / var(--wallpaper-shield)),rgb(0 0 0 / var(--wallpaper-shield))),
+    var(--wallpaper-image) var(--wallpaper-position)/var(--wallpaper-fit) no-repeat var(--wallpaper-base);
+}
+#screen.gradient,.preview.gradient {
+  background:linear-gradient(rgb(0 0 0 / var(--gradient-shield)),rgb(0 0 0 / var(--gradient-shield))),var(--gradient);
+}
+#screen:not(.gentle) #card { width:min(820px,100%); background:none; backdrop-filter:none; box-shadow:none; text-shadow:0 1px 8px #0008 }
+#screen:not(.gentle) #actions button { background:rgb(0 0 0 / .55); border-color:#fff5 }
+#screen:not(.gentle) #actions button:hover { background:rgb(0 0 0 / .7) }
+.light-overlay #screen.solid #card,.light-overlay #screen.solid #card small {
+  color:#17241d; text-shadow:none;
+}
+.light-overlay #screen.solid #actions button { color:#17241d; background:#fff9; border-color:#14291a32 }
+#screen:not(.gentle) .card-title > svg { width:clamp(30px,5vw,62px); height:auto }
+#screen.wallpaper #card,#screen.gradient #card { text-shadow:0 1px 6px #000,0 0 20px #000 }
+.gentle #card { color:var(--ink); background:var(--panel); border-color:var(--line) }
+.gentle #card small { color:var(--muted) }
+.gentle #actions button { background:var(--control); border-color:var(--line) }
+#actions .prominent { color:#241708; background:var(--accent)!important; border-color:transparent }
+#actions button:disabled { opacity:.65 }
+#preview-shell { position:absolute; top:12px; left:12px; z-index:2; background:var(--panel); color:var(--ink); padding:7px 12px }
+#screen.gentle #preview-shell { pointer-events:auto }
+.dialog-actions { display:flex; justify-content:center; gap:12px; margin-top:16px }
+.dialog-actions button { min-height:36px; padding:5px 12px; background:var(--control) }

@@ -5,7 +5,7 @@ export const options = {
   background: ['wallpaper', 'gradient', 'solid'],
   size: ['normal', 'small', 'mini'],
   theme: ['system', 'light', 'dark'],
-  tone: ['glass', 'bell', 'drop'],
+  tone: ['glass', 'ping', 'pop', 'tink', 'purr', 'hero'],
   position: ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'],
 };
 
@@ -13,14 +13,21 @@ export const options = {
 export const ranges = {
   interval: [1, 120], duration: [10, 1800], longInterval: [1, 240],
   longDuration: [1, 30], rounds: [2, 12], delay: [1, 30], longDelay: [1, 30],
-  limit: [0, 10], warning: [0, 59], idleMinutes: [1, 60],
+  singleDelay: [1, 30], limit: [0, 10], warning: [0, 7199], idleMinutes: [1, 60],
 };
+export const dotColors = {
+  working: '#34c759', resting: '#007aff', attention: '#ff9500', deferred: '#af52de', inactive: '#8e8e93',
+};
+export const planKeys = ['plan', 'basePlan', 'model', 'interval', 'duration', 'longInterval', 'longDuration',
+  'rounds', 'delay', 'longDelay', 'singleDelay', 'limit', 'shortEnabled', 'longEnabled'];
 export const defaults = {
   plan: 'tickrest', model: 'dual', interval: 20, duration: 20, longInterval: 60,
-  longDuration: 5, rounds: 4, delay: 2, longDelay: 5, limit: 2,
-  theme: 'system', style: 'overlay', background: 'wallpaper', color: '#1a2e26',
+  longDuration: 5, rounds: 4, delay: 2, longDelay: 5, singleDelay: 5, limit: 2,
+  basePlan: '', shortEnabled: true, longEnabled: true,
+  theme: 'system', style: 'overlay', background: 'gradient', color: '#1a2e26',
   from: '#16382d', to: '#6f9682', size: 'normal', position: 'tr',
   sound: true, tone: 'glass', manual: false, warning: 10, idle: false, idleMinutes: 5,
+  showCountdown: true, showDot: true, ...dotColors, notifications: false, deferHidden: false,
   schedule: false, days: '12345', start: '09:00', end: '18:00', introduced: false,
 };
 
@@ -28,7 +35,11 @@ export function settingsFrom(raw, search = '') {
   const s = { ...defaults };
   for (const key of Object.keys(s)) {
     const value = raw?.[key];
-    if (options[key]) {
+    if (key === 'basePlan') {
+      if (options.plan.slice(0, -1).includes(value)) s[key] = value;
+    } else if (key === 'tone' && ['bell', 'drop'].includes(value)) {
+      s.tone = value === 'bell' ? 'hero' : 'pop';
+    } else if (options[key]) {
       if (options[key].includes(value)) s[key] = value;
     } else if (ranges[key]) {
       const [min, max] = ranges[key];
@@ -48,30 +59,56 @@ export function settingsFrom(raw, search = '') {
   return s;
 }
 
-export function routine(s) {
-  const base = { model: 'dual', interval: 1200, duration: 20, longInterval: 3600,
-    longDuration: 300, rounds: 4, delay: 120, longDelay: 300, limit: 2 };
-  switch (s.plan) {
-    case 'eye202020': return { ...base, model: 'single', delay: 300 };
-    case 'fiftyTen': return { ...base, model: 'single', interval: 3000, duration: 600, delay: 300 };
-    case 'pomodoro': return { ...base, model: 'rounds', interval: 1500, duration: 300, longDuration: 900 };
-    case 'custom': return {
-      model: s.model, interval: s.interval * 60, duration: s.duration,
-      longInterval: s.longInterval * 60, longDuration: s.longDuration * 60,
-      rounds: s.rounds, delay: s.delay * 60, longDelay: s.longDelay * 60, limit: s.limit,
-    };
+export function planFields(s) {
+  return Object.fromEntries(planKeys.map(key => [key, s[key]]));
+}
+
+export function preset(plan) {
+  const base = { ...planFields(defaults), plan };
+  switch (plan) {
+    case 'eye202020': return { ...base, model: 'single', longEnabled: false };
+    case 'fiftyTen': return { ...base, model: 'single', longEnabled: false, interval: 50, duration: 600 };
+    case 'pomodoro': return { ...base, model: 'rounds', interval: 25, duration: 300, longDuration: 15 };
     default: return base;
   }
 }
 
+export function routine(s) {
+  const p = s.plan === 'custom' ? s : preset(s.plan);
+  return {
+    id: s.plan, base: s.plan === 'custom' ? s.basePlan : '', model: p.model,
+    interval: p.interval * 60, duration: p.duration, longInterval: p.longInterval * 60,
+    longDuration: p.longDuration * 60, rounds: p.rounds, delay: p.delay * 60,
+    longDelay: p.longDelay * 60, singleDelay: p.singleDelay * 60, limit: p.limit,
+    shortEnabled: p.model !== 'dual' || p.shortEnabled, longEnabled: p.model === 'rounds' || p.model === 'dual' && p.longEnabled,
+  };
+}
+
 export function validRoutine(s) {
   const p = routine(s);
-  if (p.model === 'dual' && (p.interval > p.longInterval || p.duration > 300)) return false;
-  return p.model === 'single' || p.duration <= p.longDuration;
+  if (![...planKeys, 'warning'].every(key => !ranges[key] ||
+    Number.isInteger(s[key]) && s[key] >= ranges[key][0] && s[key] <= ranges[key][1])) return false;
+  if (p.model === 'dual' && (p.duration > 300 || p.shortEnabled && p.longEnabled && p.interval > p.longInterval)) return false;
+  if (p.model !== 'single' && p.shortEnabled && p.longEnabled && p.duration > p.longDuration) return false;
+  return !(p.shortEnabled && s.warning >= p.interval ||
+    p.longEnabled && s.warning >= (p.model === 'rounds' ? p.interval : p.longInterval));
+}
+
+export function scheduleSession(s, date) {
+  if (!s.schedule) return '';
+  if (!inSchedule(s, date)) return null;
+  const day = new Date(date);
+  const [hours, minutes] = s.start.split(':').map(Number);
+  if (s.start > s.end && date.getHours() * 60 + date.getMinutes() < hours * 60 + minutes) {
+    day.setDate(day.getDate() - 1);
+  }
+  day.setHours(hours, minutes, 0, 0);
+  return day.getTime();
 }
 
 export function inSchedule(s, date) {
   if (!s.schedule) return true;
+  if (s.start === s.end) return false;
   const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
   const now = date.getHours() * 60 + date.getMinutes();
   const start = minutes(s.start), end = minutes(s.end);
@@ -85,6 +122,6 @@ export function read(key) {
   catch { return null; }
 }
 export function write(key, value) {
-  try { localStorage.setItem('tickrest.demo.' + key, JSON.stringify(value)); }
-  catch { /* A private or full browser store can still run this session. */ }
+  try { localStorage.setItem('tickrest.demo.' + key, JSON.stringify(value)); return true; }
+  catch { return false; }
 }

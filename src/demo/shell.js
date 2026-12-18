@@ -11,7 +11,7 @@ export function shell({t, home, install, tabs}) {
   <main id="desktop">
     <div class="bar">
       <button data-act="restore">${icon('leaf')} Tick Rest</button>
-      <button id="status" data-act="menu" aria-expanded="false" aria-controls="menu"><i></i><span data-time></span></button>
+      <button id="status" data-act="menu" aria-expanded="false" aria-controls="menu"><i></i><span data-time></span><span id="status-fallback" hidden></span></button>
       <span class="wifi">${icon('wifi')}</span><span id="clock"></span>
       ${tool('fullscreen','expand',t('Toggle full screen','切换全屏'))}
     </div>
@@ -31,8 +31,8 @@ export function shell({t, home, install, tabs}) {
           <div class="title" data-drag><h2></h2><span id="phase"></span><b data-time></b></div>
           <div class="scroll">
             <div id="intro"><img src="/images/app-icon.png" alt="" width="44" height="44">
-            <div><b>${t('Welcome to Tick Rest','欢迎使用 Tick Rest')}</b><p>${t('Choose a routine and a reminder style, then start the demo.','选择休息方案和提醒方式，点击下方「开始体验」。')}</p></div>
-            <button class="link" data-act="dismiss">${t('Skip','跳过')}</button></div>
+            <div><b>${t('Welcome to Tick Rest','欢迎使用 Tick Rest')}</b><p>${t('Choose a plan and reminder style, or start a quick demo.','选择方案和提醒方式，也可直接开始快速体验。')}</p></div>
+            <div class="welcome-links"><button class="link" data-act="welcome">${t('Set up','设置向导')}</button><button class="link" data-act="dismiss">${t('Skip','跳过')}</button></div></div>
             <div id="settings"></div>
           </div>
           <div id="error" role="alert" hidden></div>
@@ -49,7 +49,7 @@ export function shell({t, home, install, tabs}) {
       <div id="hint"></div>
     </div>
     <div id="notice" role="status" hidden></div>
-    <div id="screen" hidden>
+    <div id="screen" hidden><button id="preview-shell" data-act="closePreview" hidden>${t('Close preview','关闭预览')}</button>
       <section id="card" aria-labelledby="kind">
         <div class="card-title" data-drag>${icon('leaf')}<b id="kind"></b>
         ${tool('collapse','collapse',t('Collapse or expand','折叠或展开'))}</div>
@@ -59,7 +59,10 @@ export function shell({t, home, install, tabs}) {
         <div id="actions"></div>
       </section>
     </div>
-    <dialog aria-labelledby="result"><div class="success">${icon('check')}</div>
+    <div id="identify" role="status" hidden></div>
+    <dialog id="setup-dialog" aria-labelledby="setup-title"></dialog>
+    <dialog id="clear-dialog" aria-labelledby="clear-title"></dialog>
+    <dialog id="result-dialog" aria-labelledby="result"><div class="success">${icon('check')}</div>
       <h2 id="result">${t('Welcome back.','休息完成。')}</h2>
       <p>${t('Install Tick Rest for reminders across all your Mac apps.','安装 Tick Rest，在使用其他应用时也能收到提醒。')}</p>
       ${install}<button data-act="again">${t('Try again','再次体验')}</button>
@@ -95,13 +98,18 @@ export function draggable(box, bounds) {
 let audio;
 export function unlockSound() {
   try {
-    audio ||= new AudioContext();
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
     if (audio.state === 'suspended') audio.resume().catch(() => {});
   } catch { /* Audio is optional. */ }
 }
 export function chime(tone) {
-  if (!audio || audio.state !== 'running') return;
-  const notes = { glass:[1047,1568], bell:[659,988,1318], drop:[784,523] };
+  if (!audio) return;
+  if (audio.state !== 'running') {
+    audio.resume().then(() => playChime(tone)).catch(() => {});
+  } else playChime(tone);
+}
+function playChime(tone) {
+  const notes = { glass:[1047,1568], ping:[1480], pop:[784,523], tink:[1976,2349], purr:[294,440], hero:[659,988,1318] };
   notes[tone].forEach((frequency,i) => {
     const oscillator = audio.createOscillator(), volume = audio.createGain();
     const start = audio.currentTime + 0.085 * i;

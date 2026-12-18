@@ -131,3 +131,74 @@ test('work hours include the start, exclude the end and follow the start day ove
   assert.ok(inSchedule(s,new Date(2026,11,19,2)));
   assert.ok(!inSchedule(s,new Date(2026,11,19,6)));
 });
+
+test('disabled reminder kinds do not warn or offer manual breaks', () => {
+  const plan = routine({ ...defaults, plan:'custom', shortEnabled:false, longEnabled:false });
+  const e = new Engine(plan,false);
+  e.start();
+  e.tick(4000);
+  assert.equal(e.next,null);
+  assert.equal(e.remaining,Infinity);
+  e.now('short');
+  assert.equal(e.phase,'working');
+  const onlyLong = new Engine({ ...plan, longEnabled:true },false);
+  onlyLong.start();
+  onlyLong.tick(3600);
+  assert.equal(onlyLong.kind,'long');
+});
+
+test('waiting eye breaks can be replaced by movement breaks', () => {
+  const {engine:e} = timer();
+  e.tick(1200,{manual:true});
+  assert.equal(e.phase,'waiting');
+  assert.equal(e.kind,'short');
+  e.tick(2400,{manual:true});
+  assert.equal(e.kind,'long');
+  assert.equal(e.remaining,300);
+});
+
+test('timed pause freezes both counters and delays warning on expiration', () => {
+  const {engine:e,events} = timer();
+  e.tick(1200);
+  e.tick(7);
+  e.setPause(15000,1000);
+  assert.equal(e.phase,'deferred');
+  assert.equal(e.elapsed,7);
+  assert.deepEqual(events,[['interrupted',7,'short',1000]]);
+  e.tick(12,{ now:13000 });
+  assert.equal(e.elapsed,7);
+  e.tick(2,{ now:15000 });
+  assert.equal(e.paused,false);
+  assert.equal(e.remaining,30);
+  e.tick(30,{ now:45000 });
+  assert.equal(e.phase,'rest');
+  assert.equal(e.remaining,13);
+});
+
+test('idle resets an eligible break and a new work session starts fresh', () => {
+  const {engine:e} = timer();
+  e.tick(500,{ session:1, now:500000 });
+  e.tick(60,{ session:1, away:true, awaySince:500000, now:560000 });
+  e.tick(10,{ session:1, now:570000 });
+  assert.equal(e.short,0);
+  assert.equal(e.long,500);
+  assert.equal(e.grace,30);
+  e.tick(200,{ session:1, now:770000 });
+  e.tick(0,{ session:null, now:770000 });
+  e.tick(0,{ session:2, now:800000 });
+  assert.equal(e.short,0);
+  assert.equal(e.long,0);
+});
+
+test('round and group restarts reset the intended progress', () => {
+  const {engine:e,events} = timer('pomodoro');
+  e.tick(1500);
+  e.finish('skipped');
+  e.tick(150);
+  e.restart(false);
+  assert.equal(e.short,0);
+  assert.equal(e.round,1);
+  e.restart(true);
+  assert.equal(e.round,0);
+  assert.deepEqual(events.map(([type])=>type),['focusCompleted','skipped','restarted','restarted']);
+});
