@@ -195,7 +195,7 @@ test('Dock restores the settings window while the menu timer continues independe
   await page.clock.runFor(2500);
   expect(await page.locator('#status-caption').innerText()).not.toBe(before);
   await page.locator('#dock-minimized').click();
-  await expect(page.locator('#window h2')).toHaveText('通用设置');
+  await expect(page.locator('#window h2')).toHaveText('通用');
   await expect(page.locator('#dock-minimized')).toBeHidden();
   await act(page,'zoom').click();
   await expect(page.locator('#window')).toHaveClass(/zoom/);
@@ -263,8 +263,7 @@ test('menu handles gentle breaks, confirms quit and reopens without losing setti
   await menuAct(page,'skip');
   await expect(page.locator('#screen')).toBeHidden();
   await menuAct(page,'checkUpdates');
-  await expect(page.locator('#desktop-dialog a')).toHaveAttribute('href',/releases\/latest$/);
-  await act(page,'closeDesktopDialog').click();
+  await expect(page.locator('#native-toast')).toContainText('仅在 macOS 应用中可用');
   await menuAct(page,'long');
   await menuAct(page,'quit');
   await expect(page.locator('#desktop-dialog')).toContainText('Quit Tick Rest?');
@@ -301,4 +300,28 @@ test.describe('compact Dock and pause options', () => {
     await page.locator('#dock-minimized').tap();
     await expect(page.locator('#window')).toBeVisible();
   });
+});
+
+test('native settings pages keep their full macOS sections and explain unavailable controls', async ({ page }) => {
+  await page.goto('/zh-CN/demo/');
+  await tab(page,'privacy');
+  await expect(page.locator('.native-section')).toHaveCount(2);
+  await expect(page.locator('#settings')).toContainText('应用数据目录');
+  await expect(page.locator('#settings')).toContainText('保留最近 90 天');
+  await page.locator('[data-act=nativeUnavailable]').first().click();
+  await expect(page.locator('#native-toast')).toContainText('仅在 macOS 应用中可用');
+  await act(page,'confirmClear').click();
+  await expect(page.locator('#clear-dialog')).toBeVisible();
+  await act(page,'cancelClear').click();
+
+  await tab(page,'about');
+  for (const title of ['应用信息','软件更新','开源','项目与反馈','分享','作者']) {
+    await expect(page.locator('#settings')).toContainText(title);
+  }
+  await expect(page.locator('#settings')).toContainText('浏览器预览 · Web 版');
+  await expect(page.locator('#settings')).toContainText('penleymcleod@gmail.com');
+  await page.locator('[data-act=shareMenu]').click();
+  await expect(page.locator('.native-share-menu')).toBeVisible();
+  await page.locator('.native-share-menu [data-act=nativeUnavailable]').first().click();
+  await expect(page.locator('#native-toast')).toContainText('仅在 macOS 应用中可用');
 });

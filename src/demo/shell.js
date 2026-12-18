@@ -36,6 +36,7 @@ export function shell(ui) {
     </div>
     ${dock}
     <dialog id="desktop-dialog" aria-labelledby="desktop-dialog-title"></dialog>
+    <div id="native-toast" role="status" aria-live="polite" hidden></div>
     <div id="notice" role="status" hidden></div>
     <div id="screen" hidden><button id="preview-shell" data-act="closePreview" hidden>${t('Close preview','关闭预览')}</button>
       <section id="card" aria-labelledby="kind">

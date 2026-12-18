@@ -19,15 +19,17 @@ const $$ = selector => document.querySelectorAll(selector);
 let language = languageFromPath(location.pathname);
 const s = settingsFrom(read('settings'), location.search);
 if (!validRoutine(s)) Object.assign(s, preset('tickrest'), { warning: defaults.warning });
+s.introduced = true;
+write('settings',s);
 let draft = s.plan === 'custom' ? planFields(s) : preset(s.plan);
 let reference = { ...draft }, pending = null;
 let appearance = backgroundFrom(read('appearance'),s), wallpapers = [], wallpaperBusy = false;
 let ui, t, tabs, duration, desktop, menu, screen, resetWindow, resetCard, previousFocus;
 let windowState = 'open', zoomed = false, sidebar = true, exited = false, desktopDialog;
 let clockFormat, monthFormat;
-let tab = 'plan', period = 'today', sample = false, customStart, customEnd;
+let tab = 'general', period = 'today', sample = false, customStart, customEnd;
 let last = performance.now(), activity = Date.now(), lastView = '', lastStats = 0;
-let previewUntil = 0, setupPreview = false, resumeSetup = false, showResult = false, notifiedWarning = null, storageNotice = '', identifyTimeout;
+let previewUntil = 0, setupPreview = false, resumeSetup = false, showResult = false, notifiedWarning = null, storageNotice = '', identifyTimeout, nativeToastTimeout;
 let setupStep = 0, setupPlan = s.plan, setupStyle = s.style, setupManual = s.manual;
 let stats = new History(read('statistics'),read('history'));
 let deltaStats = new History();
@@ -149,7 +151,7 @@ function renderSettings({ scroll = true } = {}) {
   $('#mobile-tabs').value = tab;
   $('#window h2').textContent = tabs[tab];
   $$('nav button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.tab === tab));
-  $('#intro').hidden = s.introduced || tab !== 'plan';
+  $('#intro').hidden = true;
   const advanced = $('.advanced')?.open;
   const top = $('.scroll').scrollTop;
   $('#settings').innerHTML = ui.views[tab]({ draft, reference, pending, appearance, wallpapers, history:stats,
@@ -178,6 +180,15 @@ function dismissIntro() {
 function error(message) {
   $('#error').textContent = message;
   $('#error').hidden = !message;
+}
+
+function nativeToast(message = t('This control is available in the macOS app.','此控件仅在 macOS 应用中可用。')) {
+  const toast = $('#native-toast');
+  if (!toast) return;
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(nativeToastTimeout);
+  nativeToastTimeout = setTimeout(() => { toast.hidden = true; }, 2600);
 }
 
 function settingValue(field) {
@@ -319,6 +330,7 @@ function sampler() {
       <div class="timer-actions">
         <button id="run" data-act="run">${runLabel()}</button>
         ${button('now',t('Break now','立即休息'))}${button('reset',t('Stop timer','停止计时'))}
+        ${button('welcome',t('Setup guide','设置向导'))}
       </div>
       <p id="hint"></p>
     </div>
@@ -621,7 +633,23 @@ const actions = {
   restore: () => openSettings(),
   settingsMenu: () => openSettings(),
   about: () => openSettings('about'),
-  checkUpdates: () => showDesktopDialog('updates'),
+  nativeUnavailable: () => nativeToast(),
+  copyEmail: async () => {
+    try { await navigator.clipboard.writeText('penleymcleod@gmail.com'); nativeToast(t('Email address copied.','邮箱已复制。')); }
+    catch { nativeToast(t('Clipboard access is unavailable in this browser.','当前浏览器无法访问剪贴板。')); }
+  },
+  copyShareLink: async () => {
+    try { await navigator.clipboard.writeText(new URL(ui.home+'demo/',location.origin).href); nativeToast(t('Link copied.','链接已复制。')); }
+    catch { nativeToast(t('Clipboard access is unavailable in this browser.','当前浏览器无法访问剪贴板。')); }
+  },
+  shareMenu: b => {
+    const menu = b.parentElement.querySelector('.native-share-menu');
+    if (!menu) return;
+    const open = menu.hidden;
+    menu.hidden = !open;
+    b.setAttribute('aria-expanded',String(open));
+  },
+  checkUpdates: () => nativeToast(),
   closeDesktopDialog: () => $('#desktop-dialog').close(),
   quit: () => engine.phase === 'rest' ? showDesktopDialog('quit') : quit(),
   quitConfirmed: () => { $('#desktop-dialog').close(); quit(); },
@@ -654,6 +682,7 @@ const actions = {
     applyPlan(next);
     dismissIntro();
     $('#setup-dialog').close();
+    selectTab('plan');
   },
   quickStart: () => { if (!engine.kind) { engine.quick = true; start(); } },
   quick: () => { if (!engine.quick) { engine.quick = true; engine.reset(); } },
@@ -683,6 +712,16 @@ const actions = {
   cancelPending: () => { pending = null; resetDraft(s); renderSettings(); },
   applyPlan: () => applyPlan(draft),
   position: b => { apply('position',b.dataset.position); $('[data-position='+s.position+']')?.focus({preventScroll:true}); },
+  protectionPreview: () => { $('#protection-preview').hidden = false; },
+  closeProtectionPreview: () => { $('#protection-preview').hidden = true; },
+  centerWallpaper: () => { setAppearance('positionX',50); setAppearance('positionY',50); renderSettings(); },
+  resetBackground: () => {
+    Object.assign(s,{ background:defaults.background, color:defaults.color, from:defaults.from, to:defaults.to });
+    appearance = backgroundFrom(null,s);
+    apply('background',defaults.background);
+    write('appearance',appearance);
+    renderSettings();
+  },
   preview: openPreview,
   closePreview: () => { previewUntil = 0; setupPreview = false; },
   testSound: () => { unlockSound(); chime(s.tone); },
@@ -700,6 +739,8 @@ const actions = {
     write('appearance',appearance);
     renderSettings();
   },
+  anglePreset: b => { setAppearance('angle',Number(b.dataset.value),true); },
+  centerGradient: () => { setAppearance('centerX',50); setAppearance('centerY',50); renderSettings(); },
   addStop: () => {
     if (appearance.stops.length >= 5) return;
     const sorted = [...appearance.stops].sort((a,b)=>a.at-b.at);
@@ -781,8 +822,19 @@ $('#app').addEventListener('click',event => {
   }
   const clicked = event.target.closest('button');
   const act = clicked?.dataset.act;
+  document.querySelectorAll('.native-share-menu:not([hidden])').forEach(menu => {
+    if (!menu.parentElement.contains(event.target)) {
+      menu.hidden = true;
+      menu.parentElement.querySelector('[data-act=shareMenu]')?.setAttribute('aria-expanded','false');
+    }
+  });
   if (act !== 'menu' && act !== 'pauseMenu') hideMenu(Boolean(clicked?.closest('#menu')));
   if (!clicked) return;
+  if (['nativeUnavailable','checkUpdates','copyEmail','copyShareLink','shareMenu','share','protectionPreview','closeProtectionPreview'].includes(act)) {
+    actions[act](clicked);
+    return;
+  }
+  if (clicked.closest('.native-share-menu') && act === 'shareMenu') return;
   if (s.sound) unlockSound();
   tick();
   const { tab:name, day } = clicked.dataset;
@@ -805,6 +857,21 @@ $('#app').addEventListener('input',event => {
 $('#app').addEventListener('change',event => {
   const field = event.target, value = settingValue(field);
   const {key, draft, appearance:aKey, stop, stats:statKey, display:displayKey} = field.dataset;
+  const hexAppearance = field.dataset.hexAppearance;
+  const hexStop = field.dataset.hexStop;
+  const hexKey = field.dataset.hexKey;
+  if (hexAppearance || hexStop || hexKey) {
+    if (!/^#[\da-f]{6}$/i.test(value)) {
+      nativeToast(t('Enter a six-digit HEX color, such as #1A2E26.','请输入六位十六进制色值，例如 #1A2E26。'));
+      return;
+    }
+    if (hexAppearance) setAppearance(hexAppearance,value,true);
+    else if (hexStop) {
+      const [index] = hexStop.split('.');
+      setAppearance('stops',appearance.stops.map((item,i) => i===Number(index) ? { ...item,color:value } : item),true);
+    } else apply(hexKey,value);
+    return;
+  }
   if (field.id === 'mobile-tabs') selectTab(field.value);
   if (field.id === 'wallpaper-file') addWallpaper(field.files[0]);
   if (key) {
@@ -862,6 +929,11 @@ document.addEventListener('keydown',e => {
   }
   if (e.key === 'Escape') {
     if (menu.open) hideMenu(true);
+    else if ($('.native-share-menu:not([hidden])')) {
+      const share = $('.native-share-menu:not([hidden])'); share.hidden = true;
+      share.parentElement.querySelector('[data-act=shareMenu]')?.setAttribute('aria-expanded','false');
+    }
+    else if ($('#protection-preview:not([hidden])')) $('#protection-preview').hidden = true;
     else if (previewUntil) actions.closePreview();
     else if (!screen.hidden) engine.finish(engine.phase === 'waiting' ? 'skipped' : 'ended');
     else desktop.classList.remove('expanded');
