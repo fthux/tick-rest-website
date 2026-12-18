@@ -8,6 +8,8 @@ import { defaults, dotColors, options, planFields, preset, read, routine, schedu
   settingsFrom, validRoutine, write } from './core/settings.js';
 import { button, createUI, icon, time } from './ui.js';
 import { chime, draggable, shell, unlockSound } from './shell.js';
+import { notificationPermission, Warnings } from './notifications.js';
+import { availableDisplays, Displays } from './displays.js';
 import { importWallpaper, loadWallpapers, removeWallpaper, wallpaperLimit } from './wallpapers.js';
 
 const $ = selector => document.querySelector(selector);
@@ -21,7 +23,7 @@ let appearance = backgroundFrom(read('appearance'),s), wallpapers = [], wallpape
 let ui, t, tabs, duration, desktop, menu, screen, resetWindow, resetCard, previousFocus;
 let tab = 'plan', period = 'today', sample = false, customStart, customEnd;
 let last = performance.now(), activity = Date.now(), lastView = '', lastStats = 0;
-let previewUntil = 0, showResult = false, storageNotice = '', identifyTimeout, warningNotification;
+let previewUntil = 0, setupPreview = false, resumeSetup = false, showResult = false, notifiedWarning = null, storageNotice = '', identifyTimeout;
 let setupStep = 0, setupPlan = s.plan, setupStyle = s.style, setupManual = s.manual;
 let stats = new History(read('statistics'),read('history'));
 let deltaStats = new History();
@@ -34,7 +36,19 @@ function recordStat(type, seconds, at) {
     deltaStats.measure(type,seconds,at);
   }
 }
-const notificationPermission = () => typeof Notification === 'function' ? Notification.permission : 'unsupported';
+const displays = new Displays(() => {
+  write('displays',{ scope:displays.scope, selected:displays.selected });
+  if (tab === 'mac') renderSettings();
+  update();
+}, act => {
+  if (!['now','later','skip','end','pause'].includes(act)) return;
+  if (s.sound) unlockSound();
+  tick();
+  actions[act]();
+  update();
+  save();
+},read('displays'));
+const warningNotifications = new Warnings();
 
 const engine = new Engine(routine(s), true, (outcome, seconds, kind, at) => {
   recordStat(outcome,null,at);
@@ -84,6 +98,7 @@ function mount() {
   language = languageFromPath(location.pathname);
   ui = createUI(language,s);
   ({t,tabs,duration} = ui);
+  document.documentElement.lang = ui.locale;
   $('#app').innerHTML = shell(ui);
   desktop = $('#desktop');
   menu = $('#menu');
@@ -107,7 +122,6 @@ function changeLanguage() {
   if (currentDialog === 'setup-dialog') showSetup();
   if (currentDialog === 'clear-dialog') showClear();
   if (currentDialog === 'result-dialog') $('#result-dialog').showModal();
-  document.documentElement.lang = language;
   const template = document.createElement('template');
   template.innerHTML = metaMarkup(language,true);
   for (const node of template.content.children) {
@@ -128,7 +142,7 @@ function renderSettings({ scroll = true } = {}) {
   const advanced = $('.advanced')?.open;
   const top = $('.scroll').scrollTop;
   $('#settings').innerHTML = ui.views[tab]({ draft, reference, pending, appearance, wallpapers, history:stats,
-    period, customStart, customEnd, sample, storageNotice, permission:notificationPermission(), hasBreak:!!engine.kind });
+    period, customStart, customEnd, sample, storageNotice, permission:notificationPermission(), hasBreak:!!engine.kind, displays, availableDisplays:availableDisplays() });
   if ($('.advanced')) $('.advanced').open = Boolean(advanced);
   if (scroll) $('.scroll').scrollTop = top;
   $('.language').search = new URLSearchParams({ plan:s.plan, style:s.style, size:s.size, background:s.background });
@@ -172,6 +186,12 @@ function apply(key,value) {
   }
   error('');
   Object.assign(s,next);
+  if (key === 'locale') {
+    write('settings',s);
+    changeLanguage();
+    $('[data-key=locale]')?.focus({preventScroll:true});
+    return;
+  }
   if (['position','size','style'].includes(key)) resetCard();
   if (['style','size','background'].includes(key)) updateURL(key,value);
   if (key === 'notifications' && !value) closeNotification();
@@ -285,18 +305,23 @@ function runLabel() {
 
 function showCard() {
   const demonstrating = Boolean(previewUntil);
-  const p = demonstrating ? routine(s) : engine.plan;
+  const previewStyle = setupPreview ? setupStyle : s.style;
+  const p = demonstrating ? (setupPreview ? routine(preset(setupPlan)) : routine(s)) : engine.plan;
   const kind = demonstrating ? (p.shortEnabled ? 'short' : p.longEnabled ? 'long' : 'short') : engine.kind;
   const waiting = !demonstrating && engine.phase === 'waiting';
-  const gentle = s.style === 'gentle';
+  const gentle = (demonstrating ? previewStyle : s.style) === 'gentle';
   if (!gentle) $('#card').classList.remove('folded');
   if (screen.hidden) {
+    $('#mini-idea').open = false;
     previousFocus = document.activeElement;
     resetCard();
     $('#card').classList.remove('folded');
+    $('#card [data-act=collapse]').setAttribute('aria-expanded','true');
     if (!demonstrating && s.sound) chime(s.tone);
   }
   hideMenu();
+  if ($('#setup-dialog').open) { $('#setup-dialog').close(); resumeSetup = true; }
+  if ($('#clear-dialog').open) $('#clear-dialog').close();
   if ($('#result-dialog').open) $('#result-dialog').close();
   screen.className = gentle ? `gentle ${s.position} ${s.size}` : s.background;
   screen.hidden = false;
@@ -309,45 +334,60 @@ function showCard() {
     t(['Look out of a window or across the room.','Relax your eyes and blink slowly.','Let your gaze settle on a distant object.',
       'Close your eyes briefly and relax your shoulders.','Look away from the screen and breathe slowly.'],
       ['抬起头，看看窗外或房间另一端。','放松眼睛，慢慢眨眼。','让目光停在远处的物体上。','短暂闭上眼睛，放松肩膀。','把视线移开屏幕，慢慢呼吸。']);
-  $('#idea').textContent = ideas[Math.max(0,engine.idea-1)%ideas.length];
+  const idea = demonstrating ? t('This preview doesn’t count toward your break statistics.','此预览不计入休息统计。') : ideas[Math.max(0,engine.idea-1)%ideas.length];
+  $('#idea').textContent = idea;
+  $('#mini-idea p').textContent = idea;
+  const roundNote = $('#round-note');
+  roundNote.hidden = demonstrating || engine.quick || p.model !== 'rounds';
+  roundNote.textContent = (engine.midFocus ? t('Break during round {n} of {total}','第 {n} / {total} 轮专注中的休息') :
+    t('Break after round {n} of {total}','第 {n} / {total} 轮专注后的休息'))
+    .replace('{n}',engine.focusRound).replace('{total}',p.rounds);
   $('#card small').textContent = waiting ? t('Waiting for you to start','等待你开始休息') : t('Break time remaining','休息剩余时间');
   const limit = engine.postponed >= engine.limit;
+  const skipResult = pending ? t('Apply the pending plan','应用待生效方案') :
+    p.model !== 'rounds' || engine.quick ? '' :
+    engine.midFocus ? t('Resume this focus round','继续本轮专注') :
+    engine.round >= p.rounds ? t('Start a new focus group','开始新一组专注') : t('Start the next focus round','开始下一轮专注');
+  const skip = button('skip',t('Skip','跳过'),`title="${skipResult}"${!engine.quick && !waiting ? ' class="prominent"' : ''}`);
+  const postpone = button('later',t('Remind in ','延后 ') + duration(engine.delay),limit ? 'disabled' : '');
+  const early = button('end',t('End early','提前结束'));
   $('#actions').innerHTML = demonstrating ? button('closePreview',t('Done','完成'),'class="prominent"') :
-    (waiting ? button('now',t('Start break','开始休息'),'class="prominent"') :
-      button(engine.quick ? 'pause' : 'end',engine.quick ? (engine.paused ? t('Resume','继续') : t('Pause','暂停')) : t('End early','提前结束'),'class="prominent"')) +
-    button('later',t('Remind in ','延后 ') + duration(engine.delay),limit ? 'disabled' : '') +
-    button('skip',t('Skip','跳过')) + (waiting || !engine.quick ? '' : button('end',t('End early','提前结束')));
-  for (const node of [$('.bar'),$('#workspace'),$('#dock')]) node.inert = !gentle;
-  if (!gentle || !document.activeElement.closest('#settings')) $('#actions button').focus({preventScroll:true});
+    waiting ? button('now',t('Start break','开始休息'),'class="prominent"') + postpone + skip :
+    engine.quick ? button('pause',engine.paused ? t('Resume','继续') : t('Pause','暂停'),'class="prominent"') + postpone + skip + early :
+    skip + postpone + early;
+  const local = demonstrating || displays.includeMain;
+  desktop.classList.toggle('external-reminder',!local);
+  for (const node of [$('header'),$('.bar'),$('#workspace'),$('#dock')]) node.inert = local && !gentle;
+  if (local && (!gentle || !document.activeElement.closest('#settings'))) $('#actions button').focus({preventScroll:true});
 }
 
 function closeCard() {
   if (screen.hidden) return;
   screen.hidden = true;
-  for (const node of [$('.bar'),$('#workspace'),$('#dock')]) node.inert = false;
+  desktop.classList.remove('external-reminder');
+  for (const node of [$('header'),$('.bar'),$('#workspace'),$('#dock')]) node.inert = false;
   if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
   if (document.activeElement === document.body) $('#run').focus({preventScroll:true});
+  if (resumeSetup) { resumeSetup = false; showSetup(); }
 }
 
 function closeNotification() {
-  warningNotification?.close();
-  warningNotification = undefined;
+  warningNotifications.close();
 }
 
-function warn() {
+function warn(deliver) {
   const title = t('Break coming up','即将休息');
   $('#notice').innerHTML = icon('leaf') + title + '<span data-time></span>' + button('now',t('Start now','立即开始'));
+  if (!deliver) return;
   if (s.sound) chime(s.tone);
-  if (!engine.quick && s.notifications && notificationPermission() === 'granted') {
-    try {
-      warningNotification = new Notification('Tick Rest', { body:title + ' · ' + time(engine.remaining), tag:'tickrest-warning' });
-      warningNotification.onclick = () => { window.focus(); closeNotification(); };
-    } catch { /* The in-page notification remains available. */ }
-  }
+  if (!engine.quick && s.notifications) warningNotifications.show('Tick Rest',title + ' · ' + time(engine.remaining));
 }
 
 function update(now = Date.now()) {
-  if (previewUntil && (previewUntil <= now || engine.kind)) previewUntil = 0;
+  if (previewUntil && (previewUntil <= now || engine.kind)) {
+    previewUntil = 0;
+    setupPreview = false;
+  }
   if (pending && !engine.kind) {
     const changed = JSON.stringify(draft) !== JSON.stringify(reference);
     installPlan(pending);
@@ -355,10 +395,9 @@ function update(now = Date.now()) {
     if (tab === 'plan') renderSettings();
   }
   const ready = engine.phase === 'ready';
-  const view = [engine.phase,engine.quick,engine.paused,engine.kind,engine.idea,statusText(),s.style,s.size,s.position,s.background,
-    !!pending,!!previewUntil,s.showCountdown,s.showDot,dotState()].join('/');
+  const view = [engine.phase,engine.quick,engine.paused,engine.kind,engine.next,engine.idea,statusText(),s.style,s.size,s.position,s.background,
+    !!pending,!!previewUntil,displays.includeMain,s.showCountdown,s.showDot,dotState()].join('/');
   if (view !== lastView) {
-    const wasWarning = !$('#notice').hidden;
     lastView = view;
     const onBreak = ['rest','waiting'].includes(engine.phase) && engine.awayAt === null && !engine.blocked;
     if (onBreak || previewUntil) showCard();
@@ -380,8 +419,14 @@ function update(now = Date.now()) {
       t('Keep this tab open. Background reminders may be delayed.','请保持页面打开，后台标签页的提醒可能延迟。');
     const warning = engine.phase === 'warning' && !engine.paused && !engine.blocked && !engine.suppressed && engine.awayAt === null;
     $('#notice').hidden = !warning;
-    if (warning && !wasWarning) warn();
-    if (!warning) closeNotification();
+    if (warning) {
+      const kind = engine.next;
+      warn(notifiedWarning !== kind);
+      notifiedWarning = kind;
+    } else if (notifiedWarning !== null) {
+      notifiedWarning = null;
+      closeNotification();
+    }
     if (showResult && !$('dialog[open]')) {
       showResult = false;
       $('#result-dialog').showModal();
@@ -396,6 +441,7 @@ function update(now = Date.now()) {
     if (node.textContent !== text) node.textContent = text;
   });
   $$('[data-countdown]').forEach(node => { node.textContent = time(engine.countdown(node.dataset.countdown)); });
+  displays.render(screen,!screen.hidden && !previewUntil,remaining,t,ui.locale);
   const clock = new Date(now).toTimeString().slice(0,5);
   if ($('#clock').textContent !== clock) $('#clock').textContent = clock;
 }
@@ -438,7 +484,8 @@ function showSetup() {
     `<p>${t('Build a habit of looking away, moving and taking breaks during computer work. You can adjust everything later in Settings.','在用电脑时养成定期远眺、起身活动和休息的习惯。你随时可以在设置中调整。')}</p>`,
     items(options.plan.slice(0,4),ui.labels.plan,setupPlan,'setupPlan',ui.descriptions),
     items(options.style,ui.labels.style,setupStyle,'setupStyle') +
-      items(['auto','manual'],t(['Start automatically','Start manually'],['自动开始','手动开始']),setupManual ? 'manual' : 'auto','setupManual'),
+      items(['auto','manual'],t(['Start automatically','Start manually'],['自动开始','手动开始']),setupManual ? 'manual' : 'auto','setupManual') +
+      button('setupPreview',t('Preview reminder','预览提醒'),`class="link" ${engine.kind ? 'disabled' : ''}`),
     `<p>${t('Start real time mode to follow your plan, or try the short walkthrough with Quick demo.','使用正常计时按方案运行，或者先用快速体验试一次。')}</p>`,
   ][setupStep];
   setup.innerHTML = `<div class="setup-mark">${icon('leaf')} Tick Rest · ${setupStep+1}/4</div>
@@ -495,6 +542,12 @@ const actions = {
   setupClose: () => $('#setup-dialog').close(),
   setupPlan: b => { setupPlan = b.dataset.value; showSetup(); },
   setupStyle: b => { setupStyle = b.dataset.value; showSetup(); },
+  setupPreview: () => {
+    if (engine.kind) return;
+    setupPreview = resumeSetup = true;
+    $('#setup-dialog').close();
+    openPreview();
+  },
   setupManual: b => { setupManual = b.dataset.value === 'manual'; showSetup(); },
   setupDone: () => {
     const next = preset(setupPlan);
@@ -531,7 +584,7 @@ const actions = {
   applyPlan: () => applyPlan(draft),
   position: b => { apply('position',b.dataset.position); $('[data-position='+s.position+']')?.focus({preventScroll:true}); },
   preview: openPreview,
-  closePreview: () => { previewUntil = 0; },
+  closePreview: () => { previewUntil = 0; setupPreview = false; },
   testSound: () => { unlockSound(); chime(s.tone); },
   resetDots: () => { Object.assign(s,dotColors); write('settings',s); renderSettings(); },
   notifications: async () => {
@@ -591,6 +644,15 @@ const actions = {
   },
   dismissResult: () => $('#result-dialog').close(),
   again: () => { $('#result-dialog').close(); start(); },
+  detectDisplays: async () => {
+    try { await displays.connect(); error(''); }
+    catch { error(t('Display access was not granted by this browser.','浏览器未授予显示器访问权限。')); }
+  },
+  openDisplay: b => {
+    if (!displays.open(Number(b.dataset.index),t)) error(t('Allow popups to open a reminder window.','请允许弹出窗口，以打开提醒小窗。'));
+    else error('');
+  },
+  identifyDisplay: b => displays.identify(Number(b.dataset.index),t),
   identify: () => {
     $('#identify').textContent = t('Current display','当前显示器') + ' · ' + window.screen.width + ' × ' + window.screen.height;
     $('#identify').hidden = false;
@@ -611,6 +673,8 @@ $('#app').addEventListener('click',event => {
   if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
     event.preventDefault();
     // Preserve the actual state, including draft edits and any running timer.
+    s.locale = 'site';
+    write('settings',s);
     history.pushState(null,'',link.href);
     changeLanguage();
     return;
@@ -638,7 +702,7 @@ $('#app').addEventListener('input',event => {
 
 $('#app').addEventListener('change',event => {
   const field = event.target, value = settingValue(field);
-  const {key, draft, appearance:aKey, stop, stats:statKey} = field.dataset;
+  const {key, draft, appearance:aKey, stop, stats:statKey, display:displayKey} = field.dataset;
   if (field.id === 'mobile-tabs') selectTab(field.value);
   if (field.id === 'wallpaper-file') addWallpaper(field.files[0]);
   if (key) {
@@ -657,6 +721,8 @@ $('#app').addEventListener('change',event => {
     } else field.value = appearance.stops[index][prop];
     $('[data-stop="'+stop+'"]')?.focus({preventScroll:true});
   }
+  if (displayKey === 'scope') displays.setScope(value);
+  if (displayKey === 'selection') displays.select(value);
   if (statKey) {
     if (statKey === 'period') {
       const previous = dateRange(period,Date.now(),customStart,customEnd);
@@ -697,7 +763,7 @@ mount();
 loadWallpapers().then(items=>{ wallpapers=items; renderSettings(); }).catch(()=>{});
 window.addEventListener('popstate',changeLanguage);
 window.addEventListener('resize',()=>{ resetWindow(); resetCard(); });
-window.addEventListener('pagehide',()=>{ closeNotification(); save(); });
+window.addEventListener('pagehide',()=>{ closeNotification(); displays.close(); save(); });
 window.addEventListener('storage',event=>{
   if (event.key !== 'tickrest.demo.statistics') return;
   const fresh = new History(read('statistics'),read('history'));

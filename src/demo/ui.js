@@ -2,6 +2,7 @@ import { dotColors, options, ranges, routine, validRoutine } from './core/settin
 
 import { dateRange, periods } from './core/history.js';
 import { gradientPresets, solidPresets } from './core/background.js';
+import { languageChoices, resolveLanguage, translator } from './i18n.js';
 import { wallpaperLimit } from './wallpapers.js';
 
 const paths = {
@@ -28,7 +29,9 @@ export const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="no
 export const time = n => {
   if (!Number.isFinite(n)) return '—';
   const seconds = Math.max(0, Math.ceil(n));
-  return [Math.floor(seconds / 60), seconds % 60].map(x => String(x).padStart(2, '0')).join(':');
+  const components = [Math.floor(seconds / 60) % 60, seconds % 60];
+  if (seconds >= 3600) components.unshift(Math.floor(seconds / 3600));
+  return components.map(x => String(x).padStart(2, '0')).join(':');
 };
 
 export const escape = value => String(value).replace(/[&<>"']/g, ch =>
@@ -49,9 +52,11 @@ function field(key, title, type, value, { min, max, step, unit = '', disabled, n
 }
 
 export function createUI(language, s) {
-  const zh = language === 'zh-CN';
-  const t = (en, cn) => zh ? cn : en;
-  const home = zh ? '/zh-CN/' : '/';
+  const locale = resolveLanguage(s.locale,language);
+  const t = translator(locale);
+  const home = language === 'zh-CN' ? '/zh-CN/' : '/';
+  const alternate = language === 'zh-CN' ? '/demo/' : '/zh-CN/demo/';
+  const alternateLabel = language === 'zh-CN' ? 'English' : '简体中文';
   const install = `<a class="install" href="${home}#download">${icon('down')}${t('Install for Mac','安装 Mac 版')}</a>`;
   const tabs = {
     general: t('General','通用设置'), plan: t('Break plans','休息方案'), schedule: t('Work schedule','工作时段'),
@@ -98,7 +103,7 @@ export function createUI(language, s) {
   }
   const planTitle = draft => {
     const base = labels.plan[options.plan.indexOf(draft.basePlan)];
-    return draft.plan === 'custom' && base ? t(`Custom · ${base}`,`自定义 · ${base}`) :
+    return draft.plan === 'custom' && base ? t('Custom · {name}','自定义 · {name}').replace('{name}',base) :
       labels.plan[options.plan.indexOf(draft.plan)];
   };
 
@@ -150,7 +155,7 @@ export function createUI(language, s) {
       const geometry = a.kind === 'linear' ? value('angle',t('Angle','角度'),'range',{max:359,unit:'°'}) :
         value('centerX',t('Center X','中心横向位置')) + value('centerY',t('Center Y','中心纵向位置')) +
         value('radius',t('Radius','半径'),'range',{min:10,max:200});
-      const stops = a.stops.map((stop, index) => `<div class="color-stop">${field(index+'.color',t(`Stop ${index+1}`,`色标 ${index+1}`),'color',stop.color,{namespace:'stop'})}
+      const stops = a.stops.map((stop, index) => `<div class="color-stop">${field(index+'.color',t('Stop {n}','色标 {n}').replace('{n}',index+1),'color',stop.color,{namespace:'stop'})}
         ${field(index+'.at',t('Position','位置'),'number',stop.at,{min:0,max:100,unit:'%',namespace:'stop'})}
         ${button('removeStop','×',`data-index="${index}" aria-label="${t('Remove color stop','删除色标')} ${index+1}" ${a.stops.length <= 2 ? 'disabled' : ''}`)}</div>`).join('');
       return group(gradient + geometry + value('gradientShield',t('Text protection','文字保护')) +
@@ -197,7 +202,9 @@ export function createUI(language, s) {
     return heading(t('Menu bar','菜单栏')) + group(check('showCountdown',t('Show countdown','显示倒计时')) +
       check('showDot',t('Show status dot','显示状态圆点')) + (s.showDot ?
         dots.map((key,i) => field(key,dotLabels[i],'color',s[key])).join('') + button('resetDots',t('Reset status colors','恢复状态颜色'),'class="link"') : '')) +
-      group(setting('theme',t('Appearance','外观'))) +
+      group(setting('theme',t('Appearance','外观')) +
+        select('locale',t('App language','应用语言'),languageChoices,
+          [t('Website language','网站语言'),t('Browser language','浏览器语言'),'English','简体中文','繁體中文','日本語','한국어'],s.locale)) +
       heading(t('Browser notifications','浏览器通知')) +
       group(row(t('Permission','权限'),{granted:t('Allowed','已允许'), denied:t('Blocked','已阻止'),
         default:t('Not requested','尚未授权'),unsupported:t('Unavailable','不支持')}[permission]) +
@@ -208,7 +215,7 @@ export function createUI(language, s) {
 
   function schedule() {
     const days = Array.from({length:7},(_,i)=>new Date(2024,8,1+i));
-    const buttons = [1,2,3,4,5,6,0].map(i=>`<button data-day="${i}" aria-label="${new Intl.DateTimeFormat(language,{weekday:'long'}).format(days[i])}" aria-pressed="${s.days.includes(i)}">${new Intl.DateTimeFormat(language,{weekday:'narrow'}).format(days[i])}</button>`).join('');
+    const buttons = [1,2,3,4,5,6,0].map(i=>`<button data-day="${i}" aria-label="${new Intl.DateTimeFormat(locale,{weekday:'long'}).format(days[i])}" aria-pressed="${s.days.includes(i)}">${new Intl.DateTimeFormat(locale,{weekday:'narrow'}).format(days[i])}</button>`).join('');
     return group(check('schedule',t('Only during work hours','仅在工作时段提醒'))) +
       `<fieldset ${s.schedule ? '' : 'disabled'}><legend>${t('Workdays','工作日')}</legend><div class="days">${buttons}</div>
       ${group(field('start',t('From','开始时间'),'time',s.start) + field('end',t('To','结束时间'),'time',s.end))}</fieldset>` +
@@ -221,7 +228,7 @@ export function createUI(language, s) {
   function stats({ history, period, customStart, customEnd, sample }) {
     const range = dateRange(period,Date.now(),customStart,customEnd);
     const metrics = sample ? { usage: 18520, rest: 850, completed: 8, skipped: 3, focusCompleted: 4, ended: 2, natural: 725, postponed: 2 } : history.summary(range);
-    const dateLabel = day => new Intl.DateTimeFormat(language,{dateStyle:'medium'}).format(new Date(day + 'T12:00:00'));
+    const dateLabel = day => new Intl.DateTimeFormat(locale,{dateStyle:'medium'}).format(new Date(day + 'T12:00:00'));
     const tiles = [[t('Active usage','活动用时'),duration(metrics.usage)],[t('Completed breaks','完成休息'),metrics.completed],
       [t('Time on breaks','休息用时'),duration(metrics.rest)],[t('Skipped breaks','跳过休息'),metrics.skipped],
       [t('Completed focus rounds','完成专注轮次'),metrics.focusCompleted],[t('Ended early','提前结束'),metrics.ended]];
@@ -237,11 +244,23 @@ export function createUI(language, s) {
       `<p>${t('Statistics include real timers and quick demos. Data is kept locally for 90 days.','统计包含正常计时和快速体验。数据在本地保留 90 天。')}</p>`;
   }
 
-  function mac() {
-    return group(row(t('Reminder display','提醒显示器'),t('This browser window','当前浏览器窗口')) +
+  function mac({ displays, availableDisplays }) {
+    const connected = displays.connected;
+    const label = (item,i) => escape(item.screen.label || (t('Display','显示器') + ' ' + (i+1)));
+    const scopeHelp = t('Open a reminder window on each additional display you want to use. Keep those windows open. If a selected window is closed, reminders return here.','请为每个需要显示提醒的额外显示器打开一个提醒窗口并保持打开。如果指定窗口关闭，提醒将回到这里。');
+    const info = connected.length ? select('scope',t('Reminder display','提醒显示器'),['current','all','selected'],
+      t(['Current window','All open reminder windows','Selected display'],['当前窗口','所有已打开的提醒窗口','指定显示器']),displays.scope,'display') +
+      (displays.scope === 'selected' ? select('selection',t('Selected display','指定显示器'),connected.map(item=>item.key),connected.map(label),displays.selected,'display') : '') +
+      connected.map((item,i) => `<div class="row"><span>${label(item,i)} <small>${item.screen.width} × ${item.screen.height}</small></span>${
+        item.current ? button('identify',t('Identify this display','识别当前显示器'),'class="link"') :
+        item.companion ? button('identifyDisplay',t('Identify','识别'),'class="link" data-index="'+i+'"') :
+          button('openDisplay',t('Open reminder window','打开提醒窗口'),'class="link" data-index="'+i+'"')}</div>`).join('') :
+      row(t('Reminder display','提醒显示器'),t('This browser window','当前浏览器窗口')) +
       button('identify',t('Identify this display','识别当前显示器'),'class="link"') +
-      button('fullscreen',t('Toggle browser full screen','切换浏览器全屏'),'class="link"')) +
-      `<div class="displays">${icon('mac')}${icon('mac')}</div><p>${t('This browser can display the overlay in the current window or enter full screen after you click. Use the Mac app to cover all displays, pick a system display, or show reminders over other apps.','浏览器可覆盖当前窗口，或在你点击后进入全屏。要覆盖全部显示器、选择系统显示器或跨应用提醒，请使用 Mac 版。')}</p>${install}`;
+      (availableDisplays ? button('detectDisplays',t('Detect connected displays','检测连接的显示器'),'class="link"') : '');
+    return group(info + button('fullscreen',t('Toggle browser full screen','切换浏览器全屏'),'class="link"')) +
+      `<p>${connected.length ? scopeHelp : t('This browser can display the overlay in the current window or enter full screen after you click. Use the Mac app to cover all displays, pick a system display, or show reminders over other apps.','浏览器可覆盖当前窗口，或在你点击后进入全屏。要覆盖全部显示器、选择系统显示器或跨应用提醒，请使用 Mac 版。')}</p>` +
+      (connected.length ? '' : `<div class="displays">${icon('mac')}${icon('mac')}</div>`) + install;
   }
   function privacy({ storageNotice }) {
     return heading(t('Local data','本地数据')) +
@@ -259,6 +278,6 @@ export function createUI(language, s) {
       ].map(([href,label]) => `<a class="external-row" href="${href}">${label} ${icon('arrow')}</a>`).join(''))}
       <div class="form-actions">${button('share',t('Share Tick Rest','分享 Tick Rest'))}${button('welcome',t('Show setup guide','查看设置向导'))}</div>`;
   }
-  return { t, home, install, tabs, duration, kindTitle, planTitle, labels, descriptions,
+  return { t, home, alternate, alternateLabel, locale, install, tabs, duration, kindTitle, planTitle, labels, descriptions,
     views:{ plan, general, style, schedule, stats, mac, privacy, about } };
 }

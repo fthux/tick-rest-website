@@ -41,10 +41,22 @@
 .gentle #actions button { font-size:13px; padding:7px 9px }
 .gentle.small #card { width:min(345px,100%); gap:10px; padding:15px }
 .gentle.mini #card { width:min(280px,100%); gap:8px; padding:12px }
-.gentle.mini #idea,.gentle.mini small,.gentle.small small,#card.folded :is(#idea,small,#actions),#card.folded .card-title b { display:none }
-.gentle.mini #card [role=timer],.gentle.small #card [role=timer] { font-size:40px }
-#screen.gentle #card.folded { flex-direction:row; width:180px; padding:8px 13px; position:relative }
-#screen.gentle #card.folded [role=timer] { font-size:22px; position:absolute; left:54px; pointer-events:none }
+.gentle.mini #idea,#mini-idea,#card.folded :is(#idea,small,#actions,#mini-idea,#round-note) { display:none }
+.gentle.small #card [role=timer] { font-size:40px }
+.gentle.mini #card { display:grid; grid-template-columns:minmax(0,1fr) auto; text-align:start }
+.gentle.mini .card-title { display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-column:1/-1 }
+.gentle.mini .card-title b { margin-right:74px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.gentle.mini #card [role=timer] { position:absolute; top:14px; right:45px; font-size:24px; letter-spacing:0 }
+.gentle.mini #card small,.gentle.mini #round-note,.gentle.mini #actions,.gentle.mini #mini-idea { grid-column:1/-1 }
+.gentle.mini #mini-idea { display:block; font-size:12px; color:var(--muted) }
+.gentle.mini #mini-idea summary { cursor:pointer }
+.gentle.mini #actions button { font-size:12px }
+#round-note { margin:0; font-size:13px; color:inherit }
+#screen.gentle #card.folded #mini-idea { display:none }
+#screen.gentle #card.folded { display:block; width:min(240px,100%); min-height:54px; padding:8px 13px; position:relative; border-radius:30px }
+#screen.gentle #card.folded .card-title { display:grid; grid-template-columns:auto minmax(0,1fr) auto; text-align:start }
+#screen.gentle #card.folded .card-title b { font-size:12px; font-weight:650; margin:0 0 12px }
+#screen.gentle #card.folded [role=timer] { font-size:13px; position:absolute; left:40px; right:auto; top:auto; bottom:8px; color:var(--muted); pointer-events:none }
 .folded .card-title button { transform:rotate(90deg) }
 dialog { background:var(--surface); color:var(--ink); border:none; box-shadow:0 18px 66px #081c364d; border-radius:22px; padding:30px; width:min(390px,94%); text-align:center }
 dialog[open] { animation:arrive .24s ease-out }
@@ -76,19 +88,22 @@ dialog [data-act=dismissResult] { position:absolute; top:12px; right:12px; paddi
 .preview .br { place-self:end }
 
 #screen.wallpaper,.preview.wallpaper {
-  background:linear-gradient(rgb(0 0 0 / var(--wallpaper-shield)),rgb(0 0 0 / var(--wallpaper-shield))),
-    var(--wallpaper-image) var(--wallpaper-position)/var(--wallpaper-fit) no-repeat var(--wallpaper-base);
+  --protection:var(--wallpaper-shield);
+  background:var(--wallpaper-image) var(--wallpaper-position)/var(--wallpaper-fit) no-repeat var(--wallpaper-base);
 }
-#screen.gradient,.preview.gradient {
-  background:linear-gradient(rgb(0 0 0 / var(--gradient-shield)),rgb(0 0 0 / var(--gradient-shield))),var(--gradient);
+#screen.gradient,.preview.gradient { --protection:var(--gradient-shield); background:var(--gradient) }
+#screen:not(.gentle) #card { width:fit-content; max-width:100%; background:none; backdrop-filter:none; box-shadow:none; text-shadow:0 1px 8px #0008 }
+#screen:is(.wallpaper,.gradient) #card,.preview:is(.wallpaper,.gradient) .center {
+  background:rgb(0 0 0 / var(--protection));
+  box-shadow:0 12px 32px rgb(0 0 0 / calc(var(--protection) * .7));
 }
-#screen:not(.gentle) #card { width:min(820px,100%); background:none; backdrop-filter:none; box-shadow:none; text-shadow:0 1px 8px #0008 }
 #screen:not(.gentle) #actions button { background:rgb(0 0 0 / .55); border-color:#fff5 }
 #screen:not(.gentle) #actions button:hover { background:rgb(0 0 0 / .7) }
 .light-overlay #screen.solid #card,.light-overlay #screen.solid #card small {
   color:#17241d; text-shadow:none;
 }
 .light-overlay #screen.solid #actions button { color:#17241d; background:#fff9; border-color:#14291a32 }
+#screen:not(.gentle) #card [role=timer] { font-size:clamp(54px,10vw,88px) }
 #screen:not(.gentle) .card-title > svg { width:clamp(30px,5vw,62px); height:auto }
 #screen.wallpaper #card,#screen.gradient #card { text-shadow:0 1px 6px #000,0 0 20px #000 }
 .gentle #card { color:var(--ink); background:var(--panel); border-color:var(--line) }
@@ -100,3 +115,8 @@ dialog [data-act=dismissResult] { position:absolute; top:12px; right:12px; paddi
 #screen.gentle #preview-shell { pointer-events:auto }
 .dialog-actions { display:flex; justify-content:center; gap:12px; margin-top:16px }
 .dialog-actions button { min-height:36px; padding:5px 12px; background:var(--control) }
+.external-reminder #screen { visibility:hidden }
+#desktop.projection { height:100dvh; min-height:0 }
+.projection .bar { justify-content:space-between }
+.projection .bar span { font-weight:650 }
+.projection-idle { margin:auto; color:white; text-shadow:0 1px 5px #000 }

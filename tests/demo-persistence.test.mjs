@@ -96,3 +96,15 @@ test('appearance rejects invalid colors and clamps geometric controls', () => {
   assert.equal(isLight(result.base),true);
   assert.equal(isLight('#000000'),false);
 });
+
+test('web interface languages resolve site, regional browser preferences and explicit settings', async () => {
+  const { resolveLanguage, translator } = await import('../src/demo/i18n.js');
+  assert.equal(resolveLanguage('site','zh-CN',['ja-JP']),'zh-CN');
+  assert.equal(resolveLanguage('system','en',['fr-CA','zh-Hant-HK']),'zh-TW');
+  assert.equal(resolveLanguage('system','en',['ko-KR']),'ko');
+  assert.equal(resolveLanguage('system','zh-CN',['pt-BR']),'zh-CN');
+  assert.equal(resolveLanguage('ja','en',[]),'ja');
+  assert.deepEqual(translator('ko')(['Today','Yesterday'],['今天','昨天']),['오늘','어제']);
+  assert.equal(translator('zh-TW')('Settings','设置'),'設定');
+  assert.equal(translator('ja')('Start timer','开始计时'),'タイマーを開始');
+});

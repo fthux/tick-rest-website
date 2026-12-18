@@ -5,6 +5,7 @@ export const options = {
   background: ['wallpaper', 'gradient', 'solid'],
   size: ['normal', 'small', 'mini'],
   theme: ['system', 'light', 'dark'],
+  locale: ['site', 'system', 'en', 'zh-CN', 'zh-TW', 'ja', 'ko'],
   tone: ['glass', 'ping', 'pop', 'tink', 'purr', 'hero'],
   position: ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'],
 };
@@ -24,7 +25,7 @@ export const defaults = {
   plan: 'tickrest', model: 'dual', interval: 20, duration: 20, longInterval: 60,
   longDuration: 5, rounds: 4, delay: 2, longDelay: 5, singleDelay: 5, limit: 2,
   basePlan: '', shortEnabled: true, longEnabled: true,
-  theme: 'system', style: 'overlay', background: 'gradient', color: '#1a2e26',
+  theme: 'system', locale: 'site', style: 'overlay', background: 'gradient', color: '#1a2e26',
   from: '#16382d', to: '#6f9682', size: 'normal', position: 'tr',
   sound: true, tone: 'glass', manual: false, warning: 10, idle: false, idleMinutes: 5,
   showCountdown: true, showDot: true, ...dotColors, notifications: false, deferHidden: false,

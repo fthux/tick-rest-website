@@ -1,12 +1,12 @@
 import { icon } from './ui.js';
 
-export function shell({t, home, install, tabs}) {
+export function shell({t, home, alternate, alternateLabel, install, tabs}) {
   const tool = (action, name, text) => `<button data-act="${action}" title="${text}" aria-label="${text}">${icon(name)}</button>`;
   return `<header>
     <a href="${home}" class="brand"><img width="34" height="34" src="/images/app-icon.png" alt="">Tick Rest</a>
     <h1>${t('Online demo','在线体验')}</h1>
     <a class="home" href="${home}">${t('Back to site','返回官网')}</a>
-    <a class="language" href="${t('/zh-CN/demo/','/demo/')}">${t('简体中文','English')}</a>${install}
+    <a class="language" href="${alternate}">${alternateLabel}</a>${install}
   </header>
   <main id="desktop">
     <div class="bar">
@@ -54,8 +54,10 @@ export function shell({t, home, install, tabs}) {
         <div class="card-title" data-drag>${icon('leaf')}<b id="kind"></b>
         ${tool('collapse','collapse',t('Collapse or expand','折叠或展开'))}</div>
         <div role="timer" data-time></div>
+        <p id="round-note" hidden></p>
         <small>${t('Break time remaining','休息剩余时间')}</small>
         <p id="idea"></p>
+        <details id="mini-idea"><summary>${t('Rest idea','休息建议')}</summary><p></p></details>
         <div id="actions"></div>
       </section>
     </div>

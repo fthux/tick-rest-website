@@ -63,5 +63,5 @@ export function isLight(color) {
     const n = parseInt(hex, 16) / 255;
     return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
   });
-  return r * .2126 + g * .7152 + b * .0722 > .4;
+  return r * .2126 + g * .7152 + b * .0722 >= Math.sqrt(1.05 * .05) - .05;
 }
