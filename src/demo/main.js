@@ -6,6 +6,8 @@ import { backgroundFrom, applyBackground, solidPresets, gradientPresets, stopLis
 import { restore, snapshot } from './core/session.js';
 import { defaults, dotColors, options, planFields, preset, read, routine, scheduleSession,
   settingsFrom, validRoutine, write } from './core/settings.js';
+import { StatusMenu, menuPresentation } from './status-menu.js';
+import { syncDesktopWindow } from './desktop.js';
 import { button, createUI, icon, time } from './ui.js';
 import { chime, draggable, shell, unlockSound } from './shell.js';
 import { notificationPermission, Warnings } from './notifications.js';
@@ -21,6 +23,8 @@ let draft = s.plan === 'custom' ? planFields(s) : preset(s.plan);
 let reference = { ...draft }, pending = null;
 let appearance = backgroundFrom(read('appearance'),s), wallpapers = [], wallpaperBusy = false;
 let ui, t, tabs, duration, desktop, menu, screen, resetWindow, resetCard, previousFocus;
+let windowState = 'open', zoomed = false, sidebar = true, exited = false, desktopDialog;
+let clockFormat, monthFormat;
 let tab = 'plan', period = 'today', sample = false, customStart, customEnd;
 let last = performance.now(), activity = Date.now(), lastView = '', lastStats = 0;
 let previewUntil = 0, setupPreview = false, resumeSetup = false, showResult = false, notifiedWarning = null, storageNotice = '', identifyTimeout;
@@ -50,7 +54,7 @@ const displays = new Displays(() => {
 },read('displays'));
 const warningNotifications = new Warnings();
 
-const engine = new Engine(routine(s), true, (outcome, seconds, kind, at) => {
+const engine = new Engine(routine(s), false, (outcome, seconds, kind, at) => {
   recordStat(outcome,null,at);
   if (engine.quick && outcome === 'completed') showResult = true;
 }, recordStat);
@@ -101,11 +105,19 @@ function mount() {
   document.documentElement.lang = ui.locale;
   $('#app').innerHTML = shell(ui);
   desktop = $('#desktop');
-  menu = $('#menu');
+  menu = new StatusMenu($('#menu'),$('#status'));
+  clockFormat = new Intl.DateTimeFormat(ui.locale,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  monthFormat = new Intl.DateTimeFormat(ui.locale,{month:'short'});
+  $('#status').addEventListener('keydown',event => {
+    if (!['ArrowDown','ArrowUp'].includes(event.key)) return;
+    event.preventDefault();
+    openMenu(event.key === 'ArrowUp');
+  });
   screen = $('#screen');
   resetWindow = draggable($('#window'),$('#workspace'));
   resetCard = draggable($('#card'),screen);
   lastView = '';
+  syncWindow();
   renderSettings();
   update();
 }
@@ -114,14 +126,13 @@ function changeLanguage() {
   const currentDialog = $('dialog[open]')?.id;
   const advanced = $('.advanced')?.open;
   const scroll = $('.scroll').scrollTop;
-  const target = $('#window').hidden;
   mount();
-  if (target) actions.hide();
   if (advanced && $('.advanced')) $('.advanced').open = true;
   $('.scroll').scrollTop = scroll;
   if (currentDialog === 'setup-dialog') showSetup();
   if (currentDialog === 'clear-dialog') showClear();
   if (currentDialog === 'result-dialog') $('#result-dialog').showModal();
+  if (currentDialog === 'desktop-dialog' && desktopDialog) showDesktopDialog(desktopDialog);
   const template = document.createElement('template');
   template.innerHTML = metaMarkup(language,true);
   for (const node of template.content.children) {
@@ -129,7 +140,7 @@ function changeLanguage() {
     const selector = key ? `[${key}="${node.getAttribute(key)}"]` : 'title';
     document.head.querySelector(selector)?.replaceWith(node.cloneNode(true));
   }
-  if (!$('dialog[open]') && screen.hidden) $('.language').focus({preventScroll:true});
+  if (!$('dialog[open]') && screen.hidden) ($('.language') || $('#status')).focus({preventScroll:true});
 }
 
 function renderSettings({ scroll = true } = {}) {
@@ -142,17 +153,18 @@ function renderSettings({ scroll = true } = {}) {
   const advanced = $('.advanced')?.open;
   const top = $('.scroll').scrollTop;
   $('#settings').innerHTML = ui.views[tab]({ draft, reference, pending, appearance, wallpapers, history:stats,
-    period, customStart, customEnd, sample, storageNotice, permission:notificationPermission(), hasBreak:!!engine.kind, displays, availableDisplays:availableDisplays() });
+    period, customStart, customEnd, sample, storageNotice, permission:notificationPermission(), hasBreak:!!engine.kind, displays, availableDisplays:availableDisplays(), sampler });
   if ($('.advanced')) $('.advanced').open = Boolean(advanced);
   if (scroll) $('.scroll').scrollTop = top;
-  $('.language').search = new URLSearchParams({ plan:s.plan, style:s.style, size:s.size, background:s.background });
+  for (const link of $$('.language')) link.search = new URLSearchParams({ plan:s.plan, style:s.style, size:s.size, background:s.background });
+  updateSampler();
 }
 
 function selectTab(name) {
   tab = name;
   error('');
-  $('#window').hidden = false;
-  $('#restore').hidden = true;
+  windowState = 'open';
+  syncWindow();
   renderSettings({scroll:false});
   $('.scroll').scrollTop = 0;
 }
@@ -265,37 +277,66 @@ function dotState() {
   return { rest:'resting', warning:'attention', waiting:'attention', deferred:'deferred' }[engine.phase] || 'working';
 }
 
-function showMenu(focus = false) {
-  const { plan } = engine;
-  const dual = plan.model === 'dual' && !engine.quick;
-  const resting = engine.phase === 'rest';
-  const breakRows = dual && !resting ? ['short','long'].filter(k => engine.enabled(k)).map(kind =>
-    `<small>${ui.kindTitle(plan,kind)} <span data-countdown="${kind}"></span></small>`).join('') : '';
-  const startRows = !resting ? (dual ? ['short','long'].filter(k => engine.enabled(k)).map(kind =>
-    button(kind === 'long' ? 'long' : 'short', kind === 'long' ? t('Start movement break','立即起身活动') : t('Start eye break','立即远眺'))).join('') :
-    (engine.next ? button('now',t('Start a break now','立即休息')) : '')) : '';
-  menu.innerHTML = `<small>${statusText()} <span data-time></span></small>${breakRows}<hr>${startRows}
-    ${engine.kind ? button('skip',t('Skip break','跳过休息')) : ''}
-    ${engine.phase === 'ready' || engine.paused ? button('run',runLabel()) :
-      (engine.quick ? button('pause',t('Pause','暂停')) :
-        `<details><summary>${t('Pause reminders','暂停提醒')}</summary>
-        ${button('pause15',t('For 15 minutes','暂停 15 分钟'))}
-        ${button('pause60',t('For 1 hour','暂停 1 小时'))}
-        ${button('pauseToday',t('Until tomorrow','暂停到明天'))}
-        ${button('pause',t('Until resumed','暂停直到手动恢复'))}</details>`)}
-    ${plan.model === 'rounds' && !engine.quick ? button('restartRound',t('Restart this round','重启本轮')) +
-      button('restartGroup',t('Restart focus group','重启本组')) : ''}
-    ${engine.phase !== 'ready' && !resting ? button('reset',t('Stop timer','停止计时')) : ''}
-    <hr>${button('restore',t('Settings…','设置…'))}
-    <button data-tab="stats">${tabs.stats}</button><button data-tab="about">${tabs.about}</button>`;
-  menu.hidden = false;
-  $('#status').setAttribute('aria-expanded','true');
-  if (focus) menu.querySelector('button')?.focus({preventScroll:true});
+function openMenu(last = false) {
+  menu.render(menuPresentation(engine,ui,s.introduced,exited));
+  menu.show({last});
 }
 
-function hideMenu() {
-  menu.hidden = true;
-  $('#status').setAttribute('aria-expanded','false');
+function hideMenu(focus = false) { menu.hide(focus); }
+
+function syncWindow() {
+  const win = $('#window');
+  win.classList.toggle('zoom',zoomed);
+  win.classList.toggle('sidebar-hidden',!sidebar);
+  syncDesktopWindow(win,$('#dock-minimized'),windowState);
+  $('#foreground-app').textContent = windowState === 'open' ? 'Tick Rest' : 'Finder';
+  $('#dock-settings').classList.toggle('dock-running',windowState !== 'closed');
+}
+
+function openSettings(name = tab) {
+  exited = false;
+  if (tab !== name) selectTab(name);
+  else {
+    windowState = 'open';
+    syncWindow();
+  }
+  $('#window .title').focus({preventScroll:true});
+}
+
+function setWindowState(state) {
+  windowState = state;
+  syncWindow();
+  (state === 'minimized' ? $('#dock-minimized') : $('#status')).focus({preventScroll:true});
+}
+
+function sampler() {
+  return `<section class="timer-sampler">
+    <h3 class="group-title">${t('Web timer controls','网页计时控制')}</h3>
+    <div class="group timer-control-group">
+      <div class="timer-mode" role="group" aria-label="${t('Timer mode','计时模式')}">
+        ${button('real',t('Real time','正常计时'))}${button('quick',t('Quick demo','快速体验'))}
+      </div>
+      <div class="timer-actions">
+        <button id="run" data-act="run">${runLabel()}</button>
+        ${button('now',t('Break now','立即休息'))}${button('reset',t('Stop timer','停止计时'))}
+      </div>
+      <p id="hint"></p>
+    </div>
+  </section>`;
+}
+
+function updateSampler() {
+  if (!$('#run')) return;
+  for (const b of $$('.timer-mode button')) b.disabled = Boolean(engine.kind);
+  for (const [mode,active] of [['quick',engine.quick],['real',!engine.quick]]) {
+    $('.timer-mode [data-act='+mode+']').setAttribute('aria-pressed',String(active));
+  }
+  $('#run').textContent = runLabel();
+  $('.timer-actions [data-act=now]').disabled = engine.phase === 'rest' || engine.awayAt !== null || !engine.next;
+  $('.timer-actions [data-act=reset]').disabled = engine.phase === 'ready';
+  $('#hint').textContent = pending ? t('New plan starts after this break.','新方案将在本次休息处理后生效。') :
+    engine.quick ? t('5s focus · 3s warning · 20s break','专注 5 秒 · 预告 3 秒 · 休息 20 秒') :
+    t('Keep this tab open. Background reminders may be delayed.','请保持页面打开，后台标签页的提醒可能延迟。');
 }
 
 function runLabel() {
@@ -357,7 +398,7 @@ function showCard() {
     skip + postpone + early;
   const local = demonstrating || displays.includeMain;
   desktop.classList.toggle('external-reminder',!local);
-  for (const node of [$('header'),$('.bar'),$('#workspace'),$('#dock')]) node.inert = local && !gentle;
+  for (const node of [$('.bar'),$('#workspace'),$('#dock')]) node.inert = local && !gentle;
   if (local && (!gentle || !document.activeElement.closest('#settings'))) $('#actions button').focus({preventScroll:true});
 }
 
@@ -365,9 +406,9 @@ function closeCard() {
   if (screen.hidden) return;
   screen.hidden = true;
   desktop.classList.remove('external-reminder');
-  for (const node of [$('header'),$('.bar'),$('#workspace'),$('#dock')]) node.inert = false;
+  for (const node of [$('.bar'),$('#workspace'),$('#dock')]) node.inert = false;
   if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
-  if (document.activeElement === document.body) $('#run').focus({preventScroll:true});
+  if (document.activeElement === document.body) $('#status').focus({preventScroll:true});
   if (resumeSetup) { resumeSetup = false; showSetup(); }
 }
 
@@ -394,29 +435,17 @@ function update(now = Date.now()) {
     if (!changed) resetDraft(s);
     if (tab === 'plan') renderSettings();
   }
-  const ready = engine.phase === 'ready';
   const view = [engine.phase,engine.quick,engine.paused,engine.kind,engine.next,engine.idea,statusText(),s.style,s.size,s.position,s.background,
-    !!pending,!!previewUntil,displays.includeMain,s.showCountdown,s.showDot,dotState()].join('/');
+    !!pending,!!previewUntil,displays.includeMain,s.showCountdown,s.showDot,dotState(),exited].join('/');
   if (view !== lastView) {
     lastView = view;
     const onBreak = ['rest','waiting'].includes(engine.phase) && engine.awayAt === null && !engine.blocked;
     if (onBreak || previewUntil) showCard();
     else closeCard();
     $('#phase').textContent = statusText();
-    for (const b of $$('.mode button')) b.disabled = Boolean(engine.kind);
-    $('#dock [data-act="now"]').disabled = engine.phase === 'rest' || engine.awayAt !== null || !engine.next;
-    $('#status i').hidden = !s.showDot;
-    $('#status-fallback').hidden = s.showCountdown || s.showDot;
-    $('#status-fallback').innerHTML = icon('leaf');
-    $('#status [data-time]').hidden = !s.showCountdown;
-    $('#status').setAttribute('aria-label',statusText());
-    $('#run').innerHTML = icon(ready || engine.paused ? 'play' : 'pause') + runLabel();
-    if (!menu.hidden) showMenu();
-    $('[data-act="quick"]').setAttribute('aria-pressed',engine.quick);
-    $('[data-act="real"]').setAttribute('aria-pressed',!engine.quick);
-    $('#hint').textContent = pending ? t('New plan starts after this break.','新方案将在本次休息处理后生效。') :
-      engine.quick ? t('5s focus · 3s warning · 20s break','专注 5 秒 · 预告 3 秒 · 休息 20 秒') :
-      t('Keep this tab open. Background reminders may be delayed.','请保持页面打开，后台标签页的提醒可能延迟。');
+    $('#status i').hidden = !s.showDot || exited;
+    $('#status-caption').hidden = !s.showCountdown || exited;
+    updateSampler();
     const warning = engine.phase === 'warning' && !engine.paused && !engine.blocked && !engine.suppressed && engine.awayAt === null;
     $('#notice').hidden = !warning;
     if (warning) {
@@ -434,16 +463,34 @@ function update(now = Date.now()) {
     const preview = $('[data-act=preview]');
     if (preview) preview.disabled = Boolean(engine.kind);
   }
+  const status = menuPresentation(engine,ui,s.introduced,exited);
+  const statusIcon = $('#status-symbol');
+  if (statusIcon.dataset.symbol !== status.symbol) {
+    statusIcon.dataset.symbol = status.symbol;
+    statusIcon.innerHTML = icon(status.symbol);
+  }
+  const caption = $('#status-caption');
+  if (caption.textContent !== status.clock) caption.textContent = status.clock;
+  const statusLabel = 'Tick Rest · ' + (status.rows[0] || statusText());
+  if ($('#status').getAttribute('aria-label') !== statusLabel) $('#status').setAttribute('aria-label',statusLabel);
   $('#status i').style.backgroundColor = s[dotState()];
   const remaining = time(engine.remaining);
   $$('[data-time]').forEach(node => {
     const text = node.closest('#card') && previewUntil ? time((previewUntil-now)/1000) : remaining;
     if (node.textContent !== text) node.textContent = text;
   });
-  $$('[data-countdown]').forEach(node => { node.textContent = time(engine.countdown(node.dataset.countdown)); });
   displays.render(screen,!screen.hidden && !previewUntil,remaining,t,ui.locale);
-  const clock = new Date(now).toTimeString().slice(0,5);
-  if ($('#clock').textContent !== clock) $('#clock').textContent = clock;
+  const date = new Date(now), clock = clockFormat.format(date);
+  if ($('#system-date').textContent !== clock) $('#system-date').textContent = clock;
+  if (menu.open) {
+    menu.render(status);
+    menu.position();
+  }
+  const day = String(date.getDate());
+  if ($('#dock-day').textContent !== day) {
+    $('#dock-day').textContent = day;
+    $('#dock-month').textContent = monthFormat.format(date);
+  }
 }
 
 function tick() {
@@ -462,6 +509,8 @@ function tick() {
 }
 
 function start() {
+  exited = false;
+  syncWindow();
   dismissIntro();
   last = performance.now();
   activity = Date.now();
@@ -530,11 +579,59 @@ async function addWallpaper(file) {
   finally { wallpaperBusy = false; }
 }
 
+function quit() {
+  if (engine.phase === 'rest') engine.finish('ended');
+  if (pending) installPlan(pending);
+  engine.reset();
+  previewUntil = 0;
+  setupPreview = resumeSetup = false;
+  showResult = false;
+  closeNotification();
+  displays.close();
+  exited = true;
+  setWindowState('closed');
+}
+
+function showDesktopDialog(kind) {
+  desktopDialog = kind;
+  const dialog = $('#desktop-dialog');
+  const content = kind === 'quit' ? [
+    t('Quit Tick Rest?','退出 Tick Rest？'),
+    t('Your current break will end. Your settings and statistics will be kept.','当前休息将结束，设置和休息统计会保留。'),
+    button('closeDesktopDialog',t('Cancel','取消')) + button('quitConfirmed',t('Quit Tick Rest','退出 Tick Rest'),'class="danger"'),
+  ] : [
+    t('Check for updates…','检查更新…'),
+    t('The web edition updates when a new release is published to this site. Visit the macOS releases page for the desktop app.','网页版随网站发布更新。macOS 应用可在版本发布页查看更新。'),
+    '<a href="https://github.com/fthux/tick-rest-macos/releases/latest" target="_blank" rel="noopener">' + t('macOS releases','macOS 版本发布') + '</a>' +
+      button('closeDesktopDialog',t('Close','关闭')),
+  ];
+  dialog.innerHTML = `<h2 id="desktop-dialog-title">${content[0]}</h2><p>${content[1]}</p><div class="dialog-actions">${content[2]}</div>`;
+  if (!dialog.open) dialog.showModal();
+}
+
 const actions = {
-  menu: () => menu.hidden ? showMenu(true) : hideMenu(),
-  hide: () => { $('#window').hidden = true; $('#restore').hidden = false; $('#restore').focus({preventScroll:true}); },
-  restore: () => { resetWindow(); selectTab(tab); },
-  zoom: () => { resetWindow(); $('#window').classList.toggle('zoom'); },
+  menu: () => menu.open ? hideMenu(true) : openMenu(),
+  pauseMenu: () => menu.submenu(true,true),
+  closeSettings: () => setWindowState('closed'),
+  minimize: () => setWindowState('minimized'),
+  desktopFinder: () => {
+    if (windowState === 'open' && !exited) setWindowState('minimized');
+    else $('#status').focus({preventScroll:true});
+  },
+  restore: () => openSettings(),
+  settingsMenu: () => openSettings(),
+  about: () => openSettings('about'),
+  checkUpdates: () => showDesktopDialog('updates'),
+  closeDesktopDialog: () => $('#desktop-dialog').close(),
+  quit: () => engine.phase === 'rest' ? showDesktopDialog('quit') : quit(),
+  quitConfirmed: () => { $('#desktop-dialog').close(); quit(); },
+  launch: () => openSettings(),
+  zoom: () => { zoomed = !zoomed; resetWindow(); syncWindow(); },
+  sidebar: () => {
+    sidebar = !sidebar;
+    syncWindow();
+    $('.window-toolbar [data-act=sidebar]').focus({preventScroll:true});
+  },
   dismiss: dismissIntro,
   welcome: () => { setupStep = 0; setupPlan = s.basePlan || (s.plan === 'custom' ? 'tickrest' : s.plan); setupStyle = s.style; setupManual = s.manual; showSetup(); },
   setupBack: () => { setupStep--; showSetup(); },
@@ -558,6 +655,7 @@ const actions = {
     dismissIntro();
     $('#setup-dialog').close();
   },
+  quickStart: () => { if (!engine.kind) { engine.quick = true; start(); } },
   quick: () => { if (!engine.quick) { engine.quick = true; engine.reset(); } },
   real: () => { if (engine.quick) { engine.quick = false; engine.reset(); } },
   run: () => engine.phase === 'ready' ? start() : actions.pause(),
@@ -566,6 +664,8 @@ const actions = {
   short: () => beginBreak('short'),
   long: () => beginBreak('long'),
   pause: () => engine.setPause(!engine.paused),
+  resumeTimer: () => engine.setPause(false),
+  pauseIndefinite: () => engine.setPause(true),
   pause15: () => engine.setPause(Date.now()+900000),
   pause60: () => engine.setPause(Date.now()+3600000),
   pauseToday: () => { const tomorrow = new Date(); engine.setPause(tomorrow.setHours(24,0,0,0)); },
@@ -680,17 +780,19 @@ $('#app').addEventListener('click',event => {
     return;
   }
   const clicked = event.target.closest('button');
-  if (!event.target.closest('#menu') && clicked?.dataset.act !== 'menu' || clicked?.closest('#menu')) hideMenu();
+  const act = clicked?.dataset.act;
+  if (act !== 'menu' && act !== 'pauseMenu') hideMenu(Boolean(clicked?.closest('#menu')));
   if (!clicked) return;
   if (s.sound) unlockSound();
   tick();
-  const { act, tab:name, day } = clicked.dataset;
+  const { tab:name, day } = clicked.dataset;
   if (name) selectTab(name);
   if (day) {
     apply('days',s.days.includes(day) ? s.days.replace(day,'') : s.days+day);
     $('[data-day="'+day+'"]')?.focus({preventScroll:true});
   }
-  if (act) actions[act]?.(clicked);
+  if (act === 'pauseMenu' && event.pointerType === 'touch') menu.submenu(menu.sub.hidden);
+  else if (act) actions[act]?.(clicked);
   update();
   save();
 });
@@ -744,12 +846,24 @@ $('#app').addEventListener('change',event => {
   save();
 });
 
+for (const type of ['pointerdown','focusin']) {
+  document.addEventListener(type,event => {
+    if (menu.open && !event.target.closest('#menu,#status')) hideMenu();
+  });
+}
+window.addEventListener('blur',()=>hideMenu());
 document.addEventListener('keydown',e => {
   if ($('dialog[open]')) return;
+  if ((e.metaKey || e.ctrlKey) && e.key === ',' && !desktop.querySelector('.bar').inert) {
+    e.preventDefault();
+    hideMenu();
+    actions.settingsMenu();
+    return;
+  }
   if (e.key === 'Escape') {
-    if (previewUntil) actions.closePreview();
+    if (menu.open) hideMenu(true);
+    else if (previewUntil) actions.closePreview();
     else if (!screen.hidden) engine.finish(engine.phase === 'waiting' ? 'skipped' : 'ended');
-    else if (!menu.hidden) { hideMenu(); $('#status').focus(); }
     else desktop.classList.remove('expanded');
     update();
     save();
@@ -762,7 +876,7 @@ for (const type of ['keydown','pointerdown','pointermove','wheel']) {
 mount();
 loadWallpapers().then(items=>{ wallpapers=items; renderSettings(); }).catch(()=>{});
 window.addEventListener('popstate',changeLanguage);
-window.addEventListener('resize',()=>{ resetWindow(); resetCard(); });
+window.addEventListener('resize',()=>{ resetWindow(); resetCard(); menu.position(); });
 window.addEventListener('pagehide',()=>{ closeNotification(); displays.close(); save(); });
 window.addEventListener('storage',event=>{
   if (event.key !== 'tickrest.demo.statistics') return;

@@ -24,13 +24,25 @@ const paths = {
   privacy: 'M12 2l8 4v6c0 5-4 8-8 10-4-2-8-5-8-10V6zM9 12l2 2 4-4',
   about: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 11v6M12 7v.1',
   down: 'M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4',
+  battery: 'M4 7h13q3 0 3 3v4q0 3-3 3H4q-3 0-3-3v-4q0-3 3-3ZM22 11v2M4 10h13v4H4z',
+  sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+  bluetooth: 'M6 6l12 12-6 4V2l6 4L6 18',
+  control: 'M4 3h16a3 3 0 0 1 0 6H4a3 3 0 0 1 0-6Zm0 12h16a3 3 0 0 1 0 6H4a3 3 0 0 1 0-6ZM7 6h.01M17 18h.01',
+  pauseCircle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM10 8v8m4-8v8',
+  statusLeaf: 'M2 3C8 8 16 3 20 10c1 1.8 1.3 4.5.8 6.5C16 11 9 14 6 8.5c2.2 7.3 12.2 3.2 16.4 12l-2 1c-.7-1.6-1.9-3-3.2-3.9C9 21 1 16 2 3Z',
+  chevron: 'm9 6 6 6-6 6',
+  sidebar: 'M3 5h18v14H3zM9 5v14M5 8h2m-2 3h2',
+  gear: 'M10 3h4l.5 2.7 2 .9 2.3-1.6 2.2 2.7-1.8 2.2.3 2.3 2.5 1.3-.9 3.4-2.9-.2-1.6 1.6.1 2.8-3.5.8-1.2-2.5-2.2-.5-2.3 1.7L5 18l1.5-2.4-.9-2.1L3 13v-3l2.7-.7.8-2L5 5.2 7.8 3l2.2 1zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  info: 'M12 11v6m0-10v.1M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+  refresh: 'M21 8a9 9 0 0 0-16-2L2 9m0-5v5h5m-4 7a9 9 0 0 0 16 2l3-3m0 5v-5h-5',
+  power: 'M12 3v9m6.4-6.4a9 9 0 1 1-12.8 0',
 };
 export const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`;
 export const time = n => {
   if (!Number.isFinite(n)) return '—';
   const seconds = Math.max(0, Math.ceil(n));
-  const components = [Math.floor(seconds / 60) % 60, seconds % 60];
-  if (seconds >= 3600) components.unshift(Math.floor(seconds / 3600));
+  // Match Tick Rest's menu clock, including intervals of 60 minutes and longer.
+  const components = [Math.floor(seconds / 60), seconds % 60];
   return components.map(x => String(x).padStart(2, '0')).join(':');
 };
 
@@ -53,6 +65,7 @@ function field(key, title, type, value, { min, max, step, unit = '', disabled, n
 
 export function createUI(language, s) {
   const locale = resolveLanguage(s.locale,language);
+  const pauseTime = new Intl.DateTimeFormat(locale,{hour:'numeric',minute:'2-digit'});
   const t = translator(locale);
   const home = language === 'zh-CN' ? '/zh-CN/' : '/';
   const alternate = language === 'zh-CN' ? '/demo/' : '/zh-CN/demo/';
@@ -196,10 +209,10 @@ export function createUI(language, s) {
         button('testSound',t('Test sound','试听'),'class="link"'));
   }
 
-  function general({ permission }) {
+  function general({ permission, sampler }) {
     const dots = Object.keys(dotColors);
     const dotLabels = t(['Focusing','On break','Attention','Snoozed','Inactive'],['专注中','休息中','需要注意','已延后','未运行']);
-    return heading(t('Menu bar','菜单栏')) + group(check('showCountdown',t('Show countdown','显示倒计时')) +
+    return sampler() + heading(t('Menu bar','菜单栏')) + group(check('showCountdown',t('Show countdown','显示倒计时')) +
       check('showDot',t('Show status dot','显示状态圆点')) + (s.showDot ?
         dots.map((key,i) => field(key,dotLabels[i],'color',s[key])).join('') + button('resetDots',t('Reset status colors','恢复状态颜色'),'class="link"') : '')) +
       group(setting('theme',t('Appearance','外观')) +
@@ -276,8 +289,10 @@ export function createUI(language, s) {
         [home,t('Product website','产品官网')],[repo,t('macOS source code','macOS 源码')],
         [repo+'/releases/latest',t('macOS releases','macOS 版本发布')],[repo+'/issues',t('Send feedback','反馈问题')],
       ].map(([href,label]) => `<a class="external-row" href="${href}">${label} ${icon('arrow')}</a>`).join(''))}
-      <div class="form-actions">${button('share',t('Share Tick Rest','分享 Tick Rest'))}${button('welcome',t('Show setup guide','查看设置向导'))}</div>`;
+      <div class="form-actions"><a class="install" href="${home}#download">${t('Install for Mac','安装 Mac 版')}</a>
+      <a class="language" href="${alternate}">${alternateLabel}</a>${button('checkUpdates',t('Check for updates…','检查更新…'))}
+      ${button('share',t('Share Tick Rest','分享 Tick Rest'))}${button('welcome',t('Show setup guide','查看设置向导'))}</div>`;
   }
-  return { t, home, alternate, alternateLabel, locale, install, tabs, duration, kindTitle, planTitle, labels, descriptions,
+  return { t, home, alternate, alternateLabel, locale, pauseTime, install, tabs, duration, kindTitle, planTitle, labels, descriptions,
     views:{ plan, general, style, schedule, stats, mac, privacy, about } };
 }

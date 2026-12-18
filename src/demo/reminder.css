@@ -120,3 +120,5 @@ dialog [data-act=dismissResult] { position:absolute; top:12px; right:12px; paddi
 .projection .bar { justify-content:space-between }
 .projection .bar span { font-weight:650 }
 .projection-idle { margin:auto; color:white; text-shadow:0 1px 5px #000 }
+#screen.gentle { top:var(--menubar-height) }
+#notice { top:calc(var(--menubar-height) + 8px) }

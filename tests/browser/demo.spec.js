@@ -3,6 +3,10 @@ import { fileURLToPath } from 'node:url';
 
 const act = (page, action) => page.locator(`[data-act="${action}"]:visible`).first();
 const tab = (page, name) => page.locator(`nav [data-tab="${name}"]`).click();
+const menuAct = async (page, action) => {
+  await page.locator('#status').click();
+  await page.locator(`#menu [data-act="${action}"]`).click();
+};
 const demoIcon = fileURLToPath(new URL('../../public/images/app-icon.png',import.meta.url));
 
 test('settings, break flow, language and refresh preserve the right state', async ({ page }) => {
@@ -34,20 +38,22 @@ test('settings, break flow, language and refresh preserve the right state', asyn
 
   await tab(page,'general');
   await page.locator('[data-key=showCountdown]').uncheck();
-  await expect(page.locator('#status [data-time]')).toBeHidden();
+  await expect(page.locator('#status-caption')).toBeHidden();
+  await expect(page.locator('#status-symbol')).toBeVisible();
   await page.locator('[data-key=showCountdown]').check();
   await act(page,'real').click();
   await act(page,'run').click();
   await act(page,'menu').click();
-  await page.locator('#menu summary').click();
+  await act(page,'pauseMenu').click();
   await act(page,'pause15').click();
   await expect(page.locator('#phase')).toHaveText('Paused');
+  await menuAct(page,'about');
   await page.locator('.language').click();
   await expect(page.locator('#phase')).toHaveText('已暂停');
   await page.reload();
   await expect(page.locator('#phase')).toHaveText('已暂停');
-  await act(page,'run').click();
-  await act(page,'now').click();
+  await menuAct(page,'resumeTimer');
+  await menuAct(page,'now');
   await expect(page.locator('#screen.gentle.mini.bl')).toBeVisible();
   await page.locator('#actions [data-act=end]').click();
   await tab(page,'stats');
@@ -95,6 +101,7 @@ test('all five app languages keep the same website routes', async ({ page }) => 
   }
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang','zh-TW');
+  await tab(page,'about');
   await page.locator('.language').click();
   await expect(page.locator('html')).toHaveAttribute('lang','zh-CN');
   await expect(page).toHaveURL(/\/zh-CN\/demo\//);
@@ -136,7 +143,8 @@ test('selected-display reminder can be postponed remotely and returns when its w
     await expect(popup.locator('.projection-idle')).toBeVisible();
     await page.locator('[data-display=scope]').selectOption('selected');
     await page.locator('[data-display=selection]').selectOption({label:'Tick Rest test display'});
-    await act(page,'now').click();
+    await menuAct(page,'quickStart');
+    await menuAct(page,'now');
     await expect(popup.locator('#screen')).toBeVisible();
     await expect(page.locator('.external-reminder')).toBeAttached();
     await act(popup,'later').click();
@@ -159,8 +167,7 @@ test('real timer shows a single advance warning and waits for a manual start', a
   await act(page,'applyPlan').click();
   await tab(page,'style');
   await page.locator('[data-key=manual]').selectOption('manual');
-  await act(page,'real').click();
-  await act(page,'run').click();
+  await menuAct(page,'run');
   await page.clock.runFor(50000);
   await expect(page.locator('#notice')).toBeVisible();
   await page.clock.runFor(10000);
@@ -172,4 +179,126 @@ test('real timer shows a single advance warning and waits for a manual start', a
   await page.locator('#actions [data-act=now]').click();
   await page.clock.runFor(5000);
   await expect(page.locator('#card [role=timer]')).toHaveText('00:15');
+});
+
+test('Dock restores the settings window while the menu timer continues independently', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/zh-CN/demo/');
+  await menuAct(page,'run');
+  await tab(page,'general');
+  await act(page,'minimize').click();
+  await expect(page.locator('#window')).toBeHidden();
+  await expect(page.locator('#foreground-app')).toHaveText('Finder');
+  await expect(page.locator('#dock-minimized')).toBeVisible();
+  await expect(page.locator('#dock-settings')).toHaveClass(/dock-running/);
+  const before = await page.locator('#status-caption').innerText();
+  await page.clock.runFor(2500);
+  expect(await page.locator('#status-caption').innerText()).not.toBe(before);
+  await page.locator('#dock-minimized').click();
+  await expect(page.locator('#window h2')).toHaveText('通用设置');
+  await expect(page.locator('#dock-minimized')).toBeHidden();
+  await act(page,'zoom').click();
+  await expect(page.locator('#window')).toHaveClass(/zoom/);
+  await act(page,'zoom').click();
+  await act(page,'sidebar').click();
+  await expect(page.locator('nav')).toBeHidden();
+  await act(page,'sidebar').click();
+  await act(page,'closeSettings').click();
+  await expect(page.locator('#dock-minimized')).toBeHidden();
+  await expect(page.locator('#dock-settings')).not.toHaveClass(/dock-running/);
+  await page.clock.runFor(3000);
+  await expect(page.locator('#status-caption')).toHaveText(/19:5\d/);
+  await page.locator('#dock-settings').click();
+  await expect(page.locator('#window')).toBeVisible();
+  await expect(page.locator('#foreground-app')).toHaveText('Tick Rest');
+});
+
+test('native status menu keeps keyboard focus through countdown updates and navigates pause options', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/demo/');
+  const status = page.locator('#status');
+  const menu = page.locator('#menu');
+  await status.press('ArrowUp');
+  await expect(menu.locator('[data-act=quit]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(status).toBeFocused();
+  await menuAct(page,'run');
+  await status.press('ArrowDown');
+  await expect(menu.locator('.mac-menu-main > button > span')).toHaveText([
+    'Start eye break now','Start movement break now','Pause reminders','Settings…','About','Check for updates…','Quit Tick Rest',
+  ]);
+  await expect(menu.locator('[data-act=settingsMenu] kbd')).toHaveText('⌘ ,');
+  await expect(menu.locator('[data-act=short]')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  const first = menu.locator('[data-act=pause15]');
+  await expect(first).toBeFocused();
+  const previous = await menu.locator('.menu-status').allTextContents();
+  await page.clock.runFor(2100);
+  const current = await menu.locator('.menu-status').allTextContents();
+  expect(current[0]).toBe('Reminders active');
+  expect(current[1]).not.toBe(previous[1]);
+  expect(current[2]).not.toBe(previous[2]);
+  await expect(first).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(menu.locator('[data-act=pauseMenu]')).toBeFocused();
+  await expect(page.locator('#pause-submenu')).toBeHidden();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#status-caption')).toHaveText('Paused');
+  await menuAct(page,'resumeTimer');
+  await status.click();
+  await menu.locator('[data-act=pauseMenu]').hover();
+  await expect(page.locator('#pause-submenu')).toBeVisible();
+  await page.mouse.click(10,100);
+  await expect(menu).toBeHidden();
+});
+
+test('menu handles gentle breaks, confirms quit and reopens without losing settings', async ({ page }) => {
+  await page.goto('/demo/?style=gentle');
+  await menuAct(page,'run');
+  await menuAct(page,'short');
+  await expect(page.locator('#screen.gentle')).toBeVisible();
+  await menuAct(page,'skip');
+  await expect(page.locator('#screen')).toBeHidden();
+  await menuAct(page,'checkUpdates');
+  await expect(page.locator('#desktop-dialog a')).toHaveAttribute('href',/releases\/latest$/);
+  await act(page,'closeDesktopDialog').click();
+  await menuAct(page,'long');
+  await menuAct(page,'quit');
+  await expect(page.locator('#desktop-dialog')).toContainText('Quit Tick Rest?');
+  await act(page,'closeDesktopDialog').click();
+  await expect(page.locator('#screen.gentle')).toBeVisible();
+  await menuAct(page,'quit');
+  await act(page,'quitConfirmed').click();
+  await expect(page.locator('#screen')).toBeHidden();
+  await expect(page.locator('#window')).toBeHidden();
+  await menuAct(page,'launch');
+  await expect(page.locator('#window')).toBeVisible();
+  await expect(page.locator('#status-caption')).toHaveText('Ready');
+  await tab(page,'style');
+  await expect(page.locator('[data-key=style]')).toHaveValue('gentle');
+});
+
+test.describe('compact Dock and pause options', () => {
+  test.use({ viewport:{width:320,height:568}, isMobile:true, hasTouch:true });
+  test('minimized window and inline submenu stay inside the desktop', async ({ page }) => {
+    await page.goto('/zh-CN/demo/');
+    await menuAct(page,'run');
+    await act(page,'minimize').tap();
+    await page.locator('#status').tap();
+    await act(page,'pauseMenu').tap();
+    await page.waitForTimeout(300);
+    await expect(page.locator('.mac-menu-main #pause-submenu')).toBeVisible();
+    for (const selector of ['#dock','#menu','#pause-submenu','#system-date']) {
+      const box = await page.locator(selector).boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(320);
+    }
+    await act(page,'pauseIndefinite').tap();
+    await expect(page.locator('#status-caption')).toHaveText('已暂停');
+    await page.locator('#dock-minimized').tap();
+    await expect(page.locator('#window')).toBeVisible();
+  });
 });
