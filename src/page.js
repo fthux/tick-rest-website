@@ -30,7 +30,7 @@ function header(language, t) {
           <a href="#experience">${t.nav[0]}</a>
           <a href="#features">${t.nav[1]}</a>
           <a href="#gallery">${t.nav[2]}</a>
-          <a data-demo href="${languagePath(language)}demo/">${t.demo}</a>
+          <a data-demo href="${languagePath(language)}demo/" target="_blank" rel="noopener">${t.demo}</a>
         </div>
         <div class="nav-actions">
           ${external(repo, 'GitHub')}
@@ -74,7 +74,7 @@ function hero(language, t, state) {
       <p>${t.intro}</p>
       <div id="pause" class="hero-actions">
         <a class="button" href="#download">${t.install} ${icon('down')}</a>
-        <a id="try-demo" data-demo href="${languagePath(language)}demo/">${icon('play')} ${t.demo}</a>
+        <a id="try-demo" data-demo href="${languagePath(language)}demo/" target="_blank" rel="noopener">${icon('play')} ${t.demo}</a>
       </div>
     </div>
     <div id="experience" role="region" aria-label="${t.nav[0]}">

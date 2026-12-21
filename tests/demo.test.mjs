@@ -16,7 +16,13 @@ test('demo links, localization and separate bundles are present in the static bu
   for (const prefix of ['', 'zh-CN/']) {
     const load = file => readFile(new URL('../dist/' + prefix + file, import.meta.url),'utf8');
     const home = await load('index.html'), demo = await load('demo/index.html');
-    assert.equal(home.split('data-demo href="/' + prefix + 'demo/"').length,3);
+    const demoLinks = home.match(/<a\b[^>]*\bdata-demo\b[^>]*>/g) ?? [];
+    assert.equal(demoLinks.length,2);
+    for (const link of demoLinks) {
+      assert.ok(link.includes(`href="/${prefix}demo/"`));
+      assert.match(link, /target="_blank"/);
+      assert.match(link, /rel="noopener"/);
+    }
     assert.ok(home.includes('id="start-pause"'));
     assert.ok(demo.includes('<html lang="' + (prefix ? 'zh-CN' : 'en') + '"'));
     assert.ok(demo.includes('rel="canonical" href="https://tick-rest.fthux.com/' + prefix + 'demo/"'));
