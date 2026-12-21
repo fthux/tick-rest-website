@@ -13,7 +13,7 @@ test('both languages provide complete static HTML and localized share metadata',
     assert.ok(html.includes(`<html lang="${language}"`));
     assert.ok(html.includes(`<h1>${content[language].hero}</h1>`));
     assert.ok(html.includes(content[language].signingNote));
-    assert.ok(html.includes('brew install --cask fthux/tap/tickrest'));
+    assert.ok(html.includes('<code id="brew-command">brew tap fthux/tap\nbrew install --cask fthux/tap/tickrest</code>'));
     assert.equal((html.match(/<details id="faq-/g) || []).length, content[language].faqs.length);
     assert.ok(html.includes(`<link rel="canonical" href="${site}${path}">`));
     assert.ok(html.includes(`<meta property="og:title" content="${metadata[language].title}">`));

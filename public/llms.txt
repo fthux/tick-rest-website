@@ -4,7 +4,14 @@
 
 Tick Rest requires macOS 13 (Ventura) or later and supports Apple Silicon and Intel Macs. The Windows version is in development and is not available to download yet.
 
-The recommended installation method is Homebrew: `brew install --cask fthux/tap/tickrest`. The app is not Developer ID signed or notarized, so macOS may still require confirmation on first launch. Refer to the official website for installation guidance.
+To install Tick Rest with Homebrew, run both commands in order.
+
+```sh
+brew tap fthux/tap
+brew install --cask fthux/tap/tickrest
+```
+
+The app is not Developer ID signed or notarized, so macOS may still require confirmation on first launch. Refer to the official website for installation guidance.
 
 This file provides a guide to official project information. It does not grant additional rights to the software or website content, or define crawler or training permissions.
 

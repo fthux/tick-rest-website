@@ -6,7 +6,8 @@ import { galleryMarkup, galleryDialogMarkup } from './gallery.js';
 
 const repo = 'https://github.com/fthux/tick-rest-macos';
 const release = `${repo}/releases/latest`;
-export const command = 'brew install --cask fthux/tap/tickrest';
+export const command = `brew tap fthux/tap
+brew install --cask fthux/tap/tickrest`;
 export const minutes = [20, 50, 25];
 
 const icons = {
