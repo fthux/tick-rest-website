@@ -45,13 +45,14 @@ export function applyBackground(desktop, settings, appearance, wallpapers) {
     `radial-gradient(circle farthest-corner at ${at},${stops})`;
   const custom = wallpapers.find(w => w.id === a.custom);
   const tint = a.source === 'builtIn' ? { dusk: '#31274f60', forest: '#1c462852' }[a.builtIn] : null;
-  const wallpaper = a.source === 'custom' && custom ? custom.url : '/demo/lake.webp';
+  const wallpaper = a.source === 'builtIn' ? 'url("/demo/lake.webp")' :
+    a.source === 'custom' && custom ? `url("${custom.url}")` : 'var(--desktop-wallpaper)';
   const set = (key, value) => desktop.style.setProperty('--' + key, value);
   set('solid', settings.color);
   set('gradient', gradient);
   set('gradient-shield', a.gradientShield / 100);
   set('wallpaper-shield', a[a.source + 'Shield'] / 100);
-  set('wallpaper-image', (tint ? `linear-gradient(${tint},${tint}),` : '') + `url("${wallpaper}")`);
+  set('wallpaper-image', (tint ? `linear-gradient(${tint},${tint}),` : '') + wallpaper);
   set('wallpaper-base', a.base);
   set('wallpaper-fit', { fill: 'cover', fit: 'contain', stretch: '100% 100%' }[a.fit]);
   set('wallpaper-position', `${a.positionX}% ${a.positionY}%`);

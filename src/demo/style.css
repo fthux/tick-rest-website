@@ -29,7 +29,6 @@ button:disabled { opacity:.55; cursor:default }
 svg { width:18px; height:18px; flex-shrink:0; vertical-align:middle }
 .install { background:var(--ink); color:var(--paper); padding:10px 17px; border-radius:30px; font-weight:550; white-space:nowrap }
 .install svg { width:16px }
-.wallpaper { background:#294863 url(/demo/lake.webp) center/cover no-repeat }
 #desktop .bar { box-sizing:border-box }
 #status,.title,#system-date,[data-time] { font-variant-numeric:tabular-nums }
 #workspace { display:grid; place-items:center; flex:1; min-height:0; grid-template:100% / 100% }

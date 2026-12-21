@@ -17,7 +17,8 @@
   height:100dvh;
   min-height:280px;
   overflow:hidden;
-  background:#294863 url(/demo/lake.webp) center/cover no-repeat;
+  --desktop-wallpaper:url(/demo/catalina-night.webp);
+  background:#13243b var(--desktop-wallpaper) center/cover no-repeat;
 }
 #desktop:fullscreen,#desktop.expanded { height:100dvh }
 #desktop.expanded { position:fixed; inset:0; z-index:10 }

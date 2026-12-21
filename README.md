@@ -82,7 +82,7 @@ Wrangler CLI 负责构建产物部署。当前 CLI 没有 Pages 自定义域名�
 
 ## 在线体验
 
-首页和导航的体验链接指向英文 `/demo/` 或中文 `/zh-CN/demo/`。两个入口使用独立的 Vite 构建产物，体验页的脚本、样式和山湖壁纸不会在首页加载。首页主动选择的预设和提醒样式会带入体验页。例如：
+首页和导航的体验链接指向英文 `/demo/` 或中文 `/zh-CN/demo/`。两个入口使用独立的 Vite 构建产物，体验页的脚本、样式和壁纸不会在首页加载。模拟桌面和全屏提醒的「跟随当前桌面」共用 `public/demo/catalina-night.webp`，固定显示 Catalina 夜景，不读取访客的系统壁纸。首页主动选择的预设和提醒样式会带入体验页。例如：
 
 - `/zh-CN/demo/?plan=pomodoro&style=gentle&size=mini`
 - `/demo/?plan=eye202020&style=overlay&background=gradient`

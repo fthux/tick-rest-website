@@ -86,6 +86,31 @@ test('background sliders, color stops and the draggable preview stay synchronize
   expect(Number(await page.locator('[data-appearance=positionX]').inputValue())).toBeLessThan(50);
 });
 
+test('the desktop, preview and fullscreen reminder share the Catalina night wallpaper',async ({page},testInfo)=>{
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/zh-CN/demo/?style=overlay&background=wallpaper&plan=pomodoro');
+  await tab(page,'style');
+  const image = 'url("' + new URL('/demo/catalina-night.webp',page.url()).href + '")';
+  await expect(page.locator('#desktop')).toHaveCSS('background-image',image);
+  await expect(page.locator('.preview-frame .preview')).toHaveCSS('background-image',image);
+  const source = page.locator('[data-appearance=source]');
+  await source.selectOption('builtIn');
+  await expect(page.locator('.preview-frame .preview')).toHaveCSS('background-image',/lake\.webp/);
+  await source.selectOption('desktop');
+  await page.locator('[data-act=preview]').click();
+  const screen = page.locator('#screen.wallpaper');
+  await expect(screen).toBeVisible();
+  await expect(screen).toHaveCSS('background-image',image);
+  await expect(screen).toHaveCSS('background-size','cover');
+  if (process.env.TICK_REST_SCREENSHOTS) await screen.screenshot({path:testInfo.outputPath('catalina.png')});
+  await page.locator('[data-act=closePreview]').click();
+  await page.locator('#status').click();
+  await page.locator('#menu [data-act=now]').click();
+  await expect(screen).toBeVisible();
+  await expect(screen).toHaveCSS('background-image',image);
+  await page.locator('#actions [data-act=skip]').click();
+});
+
 test('narrow settings fit the viewport in each language',async ({page})=>{
   await page.setViewportSize({width:375,height:800});
   await page.goto('/zh-CN/demo/');

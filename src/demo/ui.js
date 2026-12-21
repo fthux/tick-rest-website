@@ -239,7 +239,7 @@ export function createUI(language, s) {
           `<img src="/demo/lake.webp" alt="" class="${id}"><span>${t(['Lake','Dusk','Forest'],['湖畔','暮色','森林'])[i]}</span>`,
           `data-value="${id}" aria-pressed="${a.builtIn===id}"`)).join('')}</div>`;
     } else {
-      library = line(action('nativeUnavailable',n('background.refresh')) + copy(t('The browser cannot read the macOS desktop wallpaper.','浏览器无法读取 macOS 桌面壁纸。')));
+      library = line(action('nativeUnavailable',n('background.refresh')) + copy(t('Catalina at night · Static wallpaper','Catalina 夜景 · 静态壁纸')));
     }
     return section(type + protection + source + library +
       select('fit',n('background.fit'),['fill','fit','stretch'],choices('background.fit',['fill','fit','stretch']),a.fit,'appearance') +
