@@ -24,9 +24,9 @@ test('settings, break flow, language and refresh preserve the right state', asyn
   await act(page,'setupDone').click();
 
   await page.locator('[data-draft=plan]').selectOption('pomodoro');
-  await expect(page.locator('#settings')).toContainText(/Active plan\s*Tick Rest/);
+  await expect(page.locator('#settings')).toContainText(/Current routine\s*Tick Rest/);
   await act(page,'applyPlan').click();
-  await expect(page.locator('#settings')).toContainText(/Active plan\s*Pomodoro/);
+  await expect(page.locator('#settings')).toContainText(/Current routine\s*Pomodoro/);
 
   await tab(page,'style');
   await page.locator('[data-key=style]').selectOption('gentle');
@@ -55,16 +55,16 @@ test('settings, break flow, language and refresh preserve the right state', asyn
   await menuAct(page,'resumeTimer');
   await menuAct(page,'now');
   await expect(page.locator('#screen.gentle.mini.bl')).toBeVisible();
-  await page.locator('#actions [data-act=end]').click();
+  await page.keyboard.press('Escape');
   await tab(page,'stats');
-  await expect(page.locator('#settings')).toContainText(/提前结束\s*1/);
+  await expect(page.locator('#settings')).toContainText(/提前结束休息\s*1/);
   await page.locator('[data-stats=period]').selectOption('custom');
   await expect(page.locator('[data-stats=start]')).toBeVisible();
 
   await tab(page,'privacy');
   await act(page,'confirmClear').click();
   await act(page,'clearStats').click();
-  await expect(page.locator('#settings')).toContainText('已清除休息统计');
+  await expect(page.locator('#settings')).toContainText('统计记录已清除');
   expect(errors).toEqual([]);
 });
 
@@ -94,7 +94,7 @@ test('gradient and local wallpaper controls drive the actual reminder', async ({
 test('all five app languages keep the same website routes', async ({ page }) => {
   await page.goto('/demo/');
   await tab(page,'general');
-  for (const [language,plan] of [['ja','休憩プラン'],['ko','휴식 플랜'],['zh-TW','休息方案']]) {
+  for (const [language,plan] of [['ja','休憩'],['ko','휴식'],['zh-TW','休息計畫']]) {
     await page.locator('[data-key=locale]').selectOption(language);
     await expect(page.locator('html')).toHaveAttribute('lang',language);
     await expect(page.locator('nav [data-tab=plan]')).toContainText(plan);
@@ -143,7 +143,9 @@ test('selected-display reminder can be postponed remotely and returns when its w
     await expect(popup.locator('.projection-idle')).toBeVisible();
     await page.locator('[data-display=scope]').selectOption('selected');
     await page.locator('[data-display=selection]').selectOption({label:'Tick Rest test display'});
-    await menuAct(page,'quickStart');
+    await tab(page,'general');
+    await act(page,'quick').click();
+    await menuAct(page,'run');
     await menuAct(page,'now');
     await expect(popup.locator('#screen')).toBeVisible();
     await expect(page.locator('.external-reminder')).toBeAttached();
@@ -161,6 +163,7 @@ test('selected-display reminder can be postponed remotely and returns when its w
 test('real timer shows a single advance warning and waits for a manual start', async ({ page }) => {
   await page.clock.install();
   await page.goto('/demo/');
+  await tab(page,'plan');
   await page.locator('[data-draft=plan]').selectOption('eye202020');
   await page.locator('[data-draft=interval]').fill('1');
   await page.locator('[data-draft=interval]').press('Tab');
@@ -263,7 +266,7 @@ test('menu handles gentle breaks, confirms quit and reopens without losing setti
   await menuAct(page,'skip');
   await expect(page.locator('#screen')).toBeHidden();
   await menuAct(page,'checkUpdates');
-  await expect(page.locator('#native-toast')).toContainText('仅在 macOS 应用中可用');
+  await expect(page.locator('#native-toast')).toContainText('available in the macOS app');
   await menuAct(page,'long');
   await menuAct(page,'quit');
   await expect(page.locator('#desktop-dialog')).toContainText('Quit Tick Rest?');

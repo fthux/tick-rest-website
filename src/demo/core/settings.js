@@ -1,8 +1,8 @@
 export const options = {
   plan: ['tickrest', 'eye202020', 'fiftyTen', 'pomodoro', 'custom'],
   model: ['dual', 'single', 'rounds'],
-  style: ['overlay', 'gentle'],
-  background: ['wallpaper', 'gradient', 'solid'],
+  style: ['gentle', 'overlay'],
+  background: ['solid', 'gradient', 'wallpaper'],
   size: ['normal', 'small', 'mini'],
   theme: ['system', 'light', 'dark'],
   locale: ['site', 'system', 'en', 'zh-CN', 'zh-TW', 'ja', 'ko'],

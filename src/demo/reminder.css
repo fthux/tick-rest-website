@@ -1,5 +1,8 @@
 #notice { position:absolute; top:45px; right:12px; background:var(--panel); padding:12px 16px; display:flex; align-items:center; gap:8px; box-shadow:0 8px 30px #172d4154; border-radius:14px; animation:arrive .25s ease-out }
-#notice button { margin-left:6px; padding:7px; background:var(--control) }
+#notice { width:min(360px,94%); font-size:12px; align-items:flex-start; padding:17px; gap:12px }
+#notice b { display:block; margin-bottom:7px }
+#notice svg { color:light-dark(#204835,#89bda2) }
+#actions span { flex-basis:100%; font-size:11px; text-align:center }
 #screen,.preview { display:grid; grid-template:100% / minmax(0,1fr); padding:16px }
 #screen:not(.gentle),#screen.mc,.preview { place-items:center }
 .gradient { background:var(--gradient) }
@@ -7,8 +10,6 @@
 .preview { height:158px; border-radius:11px; margin:13px 0; padding:9px }
 .preview div { background:#101415db; color:#fff; display:flex; align-items:center; justify-content:center; gap:6px; border-radius:8px; padding:14px; font-size:18px; font-weight:350 }
 .preview .center { padding:26px 34px; font-size:28px; flex-direction:column }
-.preview .small { padding:10px; font-size:16px }
-.preview .mini { padding:6px; font-size:13px }
 #screen.tl { place-items:start }
 #screen.tc { place-items:start center }
 #screen.tr { place-items:start end }
@@ -20,44 +21,51 @@
 #screen { position:absolute; inset:0; z-index:5; animation:arrive .25s ease-out }
 #screen.gentle { top:34px; pointer-events:none }
 #screen.gentle #card { pointer-events:auto }
-#card { display:flex; flex-direction:column; align-items:center; gap:20px; padding:34px 24px; width:min(620px,100%); color:#fff; background:rgba(6,10,11,.8); backdrop-filter:blur(20px); box-shadow:0 16px 60px #08152152; border-radius:28px; animation:arrive .25s ease-out; text-align:center }
-.card-title { display:flex; align-items:center; flex-direction:column; gap:14px; font-size:18px }
+#card { display:flex; flex-direction:column; align-items:center; gap:25px; padding:28px; width:min(656px,100%); color:#fff; background:rgba(6,10,11,.8); backdrop-filter:blur(20px); box-shadow:0 16px 60px #08152152; border-radius:28px; animation:arrive .25s ease-out; text-align:center }
+.card-title { display:flex; align-items:center; flex-direction:column; gap:25px; font-size:17px }
 .card-title b { font-weight:500 }
 #screen:not(.gentle) .card-title { cursor:default }
 #screen:not(.gentle) .card-title button { display:none }
 .card-title > svg { width:44px; height:44px; stroke-width:1.5 }
-#card [role=timer] { font-size:clamp(64px,10vw,100px); font-weight:250; line-height:1.2; letter-spacing:-.05em }
-#card small { color:#dedee0; font-size:12px }
-#idea { margin:0; color:inherit; font-size:16px }
+#card [role=timer] { font-size:clamp(64px,10vw,100px); font-family:ui-rounded,system-ui,sans-serif; font-weight:300; line-height:1.2; letter-spacing:-.025em }
+#card small { color:inherit; font-size:11px; line-height:13px }
+#idea { margin:0; color:inherit; font-size:15px; line-height:1.25 }
 #actions { display:flex; flex-wrap:wrap; gap:7px; justify-content:center }
-#actions button,.card-title button { background:#ffffff16; border:1px solid #ffffff12; padding:8px 13px; font-size:14px; font-weight:500 }
+#actions button,.card-title button { background:#ffffff16; border:1px solid #ffffff12; padding:9px 19px; font-size:13px; line-height:16px; font-weight:500 }
 #actions button:hover,.card-title button:hover { background:#ffffff30 }
-.gentle #card { background:#232428f7; padding:19px; gap:14px; width:min(415px,100%); border:1px solid #ffffff24; border-radius:18px }
-.gentle .card-title { width:100%; flex-direction:row; font-size:14px; gap:8px }
-.gentle .card-title > svg { width:19px; height:19px }
-.gentle .card-title button { margin-left:auto; padding:6px; background:transparent; border:none }
-.gentle #card [role=timer] { font-size:54px; font-weight:450 }
-.gentle #idea { font-size:14px }
-.gentle #actions button { font-size:13px; padding:7px 9px }
-.gentle.small #card { width:min(345px,100%); gap:10px; padding:15px }
-.gentle.mini #card { width:min(280px,100%); gap:8px; padding:12px }
+.gentle #card { background:#232428f7; position:relative; padding:24px; gap:15px; width:min(420px,100%); border:1px solid #ffffff24; border-radius:18px }
+.gentle .card-title { width:100%; flex-direction:row; font-size:12px; gap:8px }
+.gentle .card-title b { font-weight:650 }
+.gentle .card-title > svg { width:15px; height:15px }
+.gentle .card-title button { margin-left:auto; padding:4px; background:transparent; border:none }
+.gentle #card [role=timer] { font-size:52px; font-weight:400 }
+.gentle #idea { font-size:12px }
+.gentle #actions { gap:8px }
+.gentle #actions button { padding:7px 15px; border-radius:8px }
+.gentle:is(.small,.mini) #actions button { font-size:12px; padding:5px 9px }
+.gentle.small #card { width:min(340px,100%); gap:10px; padding:18px; border-radius:16px }
+.gentle.mini #card { width:min(280px,100%); gap:8px; padding:14px; border-radius:14px }
 .gentle.mini #idea,#mini-idea,#card.folded :is(#idea,small,#actions,#mini-idea,#round-note) { display:none }
 .gentle.small #card [role=timer] { font-size:40px }
 .gentle.mini #card { display:grid; grid-template-columns:minmax(0,1fr) auto; text-align:start }
-.gentle.mini .card-title { display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-column:1/-1 }
-.gentle.mini .card-title b { margin-right:74px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.gentle.mini .card-title { display:grid; min-height:29px; font-size:11px; grid-template-columns:auto minmax(0,1fr) auto; grid-column:1/-1 }
+.gentle.mini .card-title b { margin-right:74px; overflow-wrap:anywhere }
 .gentle.mini #card [role=timer] { position:absolute; top:14px; right:45px; font-size:24px; letter-spacing:0 }
-.gentle.mini #card small,.gentle.mini #round-note,.gentle.mini #actions,.gentle.mini #mini-idea { grid-column:1/-1 }
+.gentle.mini #round-note,.gentle.mini #actions { grid-column:1/-1 }
 .gentle.mini #mini-idea { display:block; font-size:12px; color:var(--muted) }
-.gentle.mini #mini-idea summary { cursor:pointer }
-.gentle.mini #actions button { font-size:12px }
+.gentle.mini #mini-idea summary { display:flex; cursor:pointer }
+#mini-idea svg { width:14px; height:14px }
+#mini-idea p { position:absolute; right:10px; left:10px; top:70%; background:var(--surface); border-radius:8px; padding:12px; box-shadow:0 3px 14px #0003; z-index:1 }
+#screen:is(.bl,.bc,.br) #mini-idea p { top:auto; bottom:60% }
 #round-note { margin:0; font-size:13px; color:inherit }
+.gentle #round-note { font-size:11px; color:var(--muted) }
 #screen.gentle #card.folded #mini-idea { display:none }
-#screen.gentle #card.folded { display:block; width:min(240px,100%); min-height:54px; padding:8px 13px; position:relative; border-radius:30px }
-#screen.gentle #card.folded .card-title { display:grid; grid-template-columns:auto minmax(0,1fr) auto; text-align:start }
-#screen.gentle #card.folded .card-title b { font-size:12px; font-weight:650; margin:0 0 12px }
-#screen.gentle #card.folded [role=timer] { font-size:13px; position:absolute; left:40px; right:auto; top:auto; bottom:8px; color:var(--muted); pointer-events:none }
-.folded .card-title button { transform:rotate(90deg) }
+#screen.gentle #card.folded { display:block; width:min(240px,100%); height:56px; padding:10px 12px; border-radius:30px }
+#screen.gentle #card.folded .card-title { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:10px; height:100%; text-align:start }
+#screen.gentle #card.folded .card-title > svg { width:17px; height:17px }
+#screen.gentle #card.folded .card-title b { font-size:12px; margin:0 0 17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#screen.gentle #card.folded [role=timer] { font:12px/14px -apple-system,system-ui,sans-serif; font-variant-numeric:tabular-nums; letter-spacing:0; position:absolute; left:40px; right:auto; top:auto; bottom:11px; color:var(--muted); pointer-events:none }
+.folded .card-title button::after { content:""; position:absolute; inset:0; border-radius:30px }
 dialog { background:var(--surface); color:var(--ink); border:none; box-shadow:0 18px 66px #081c364d; border-radius:22px; padding:30px; width:min(390px,94%); text-align:center }
 dialog[open] { animation:arrive .24s ease-out }
 dialog::backdrop { background:#101c2a55; backdrop-filter:blur(5px) }
@@ -78,41 +86,31 @@ dialog [data-act=dismissResult] { position:absolute; top:12px; right:12px; paddi
   .card-title > svg { width:24px; height:24px }
 }
 
-.preview .tl { place-self:start }
-.preview .tc { place-self:start center }
-.preview .tr { place-self:start end }
-.preview .ml { place-self:center start }
-.preview .mr { place-self:center end }
-.preview .bl { place-self:end start }
-.preview .bc { place-self:end center }
-.preview .br { place-self:end }
-
 #screen.wallpaper,.preview.wallpaper {
   --protection:var(--wallpaper-shield);
   background:var(--wallpaper-image) var(--wallpaper-position)/var(--wallpaper-fit) no-repeat var(--wallpaper-base);
 }
 #screen.gradient,.preview.gradient { --protection:var(--gradient-shield); background:var(--gradient) }
-#screen:not(.gentle) #card { width:fit-content; max-width:100%; background:none; backdrop-filter:none; box-shadow:none; text-shadow:0 1px 8px #0008 }
+#screen:not(.gentle) #card { max-width:100%; background:none; backdrop-filter:none; box-shadow:none; text-shadow:0 1px 8px #0008 }
 #screen:is(.wallpaper,.gradient) #card,.preview:is(.wallpaper,.gradient) .center {
   background:rgb(0 0 0 / var(--protection));
   box-shadow:0 12px 32px rgb(0 0 0 / calc(var(--protection) * .7));
 }
-#screen:not(.gentle) #actions button { background:rgb(0 0 0 / .55); border-color:#fff5 }
-#screen:not(.gentle) #actions button:hover { background:rgb(0 0 0 / .7) }
+#screen:not(.gentle) #actions button { background:rgb(0 0 0 / .16); border-color:#fff3 }
+#screen:not(.gentle) #actions button:hover { background:rgb(0 0 0 / .36) }
 .light-overlay #screen.solid #card,.light-overlay #screen.solid #card small {
   color:#17241d; text-shadow:none;
 }
 .light-overlay #screen.solid #actions button { color:#17241d; background:#fff9; border-color:#14291a32 }
 #screen:not(.gentle) #card [role=timer] { font-size:clamp(54px,10vw,88px) }
-#screen:not(.gentle) .card-title > svg { width:clamp(30px,5vw,62px); height:auto }
+#screen:not(.gentle) .card-title > svg { width:clamp(30px,5vw,40px); height:auto }
 #screen.wallpaper #card,#screen.gradient #card { text-shadow:0 1px 6px #000,0 0 20px #000 }
-.gentle #card { color:var(--ink); background:var(--panel); border-color:var(--line) }
+.gentle #card { color:light-dark(#222,#eee); background:light-dark(#f5f5f5ee,#242424ee); border-color:var(--line) }
 .gentle #card small { color:var(--muted) }
-.gentle #actions button { background:var(--control); border-color:var(--line) }
-#actions .prominent { color:#241708; background:var(--accent)!important; border-color:transparent }
+.gentle #actions button { background:light-dark(#0001,#ffffff14); border-color:transparent }
+#screen:not(.gentle) #actions { gap:16px }
+#screen:not(.gentle) #actions .prominent { font-weight:600; border-color:currentColor; border-color:color-mix(in srgb,currentColor 30%,transparent) }
 #actions button:disabled { opacity:.65 }
-#preview-shell { position:absolute; top:12px; left:12px; z-index:2; background:var(--panel); color:var(--ink); padding:7px 12px }
-#screen.gentle #preview-shell { pointer-events:auto }
 .dialog-actions { display:flex; justify-content:center; gap:12px; margin-top:16px }
 .dialog-actions button { min-height:36px; padding:5px 12px; background:var(--control) }
 .external-reminder #screen { visibility:hidden }

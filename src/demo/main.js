@@ -9,7 +9,7 @@ import { defaults, dotColors, options, planFields, preset, read, routine, schedu
 import { StatusMenu, menuPresentation } from './status-menu.js';
 import { syncDesktopWindow } from './desktop.js';
 import { button, createUI, icon, time } from './ui.js';
-import { chime, draggable, shell, unlockSound } from './shell.js';
+import { chime, draggable, setCardFolded, shell, unlockSound } from './shell.js';
 import { notificationPermission, Warnings } from './notifications.js';
 import { availableDisplays, Displays } from './displays.js';
 import { importWallpaper, loadWallpapers, removeWallpaper, wallpaperLimit } from './wallpapers.js';
@@ -23,6 +23,7 @@ s.introduced = true;
 write('settings',s);
 let draft = s.plan === 'custom' ? planFields(s) : preset(s.plan);
 let reference = { ...draft }, pending = null;
+let selectedStop = 0;
 let appearance = backgroundFrom(read('appearance'),s), wallpapers = [], wallpaperBusy = false;
 let ui, t, tabs, duration, desktop, menu, screen, resetWindow, resetCard, previousFocus;
 let windowState = 'open', zoomed = false, sidebar = true, exited = false, desktopDialog;
@@ -116,6 +117,9 @@ function mount() {
     openMenu(event.key === 'ArrowUp');
   });
   screen = $('#screen');
+  $('.scroll').addEventListener('scroll',event=>{
+    $('.title').classList.toggle('scrolled',event.target.scrollTop>0);
+  });
   resetWindow = draggable($('#window'),$('#workspace'));
   resetCard = draggable($('#card'),screen);
   lastView = '';
@@ -151,10 +155,11 @@ function renderSettings({ scroll = true } = {}) {
   $('#mobile-tabs').value = tab;
   $('#window h2').textContent = tabs[tab];
   $$('nav button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.tab === tab));
-  $('#intro').hidden = true;
   const advanced = $('.advanced')?.open;
   const top = $('.scroll').scrollTop;
-  $('#settings').innerHTML = ui.views[tab]({ draft, reference, pending, appearance, wallpapers, history:stats,
+  $('#settings').dataset.page = tab;
+  selectedStop = Math.min(selectedStop,appearance.stops.length-1);
+  $('#settings').innerHTML = ui.views[tab]({ draft, reference, pending, appearance, selectedStop, wallpapers, history:stats,
     period, customStart, customEnd, sample, storageNotice, permission:notificationPermission(), hasBreak:!!engine.kind, displays, availableDisplays:availableDisplays(), sampler });
   if ($('.advanced')) $('.advanced').open = Boolean(advanced);
   if (scroll) $('.scroll').scrollTop = top;
@@ -174,7 +179,6 @@ function selectTab(name) {
 function dismissIntro() {
   s.introduced = true;
   write('settings',s);
-  $('#intro').hidden = true;
 }
 
 function error(message) {
@@ -201,8 +205,7 @@ function apply(key,value) {
   const next = settingsFrom({ ...s, [key]:value });
   if (next[key] !== value || !validRoutine(next) || (pending && !validRoutine({ ...next, ...pending })) ||
     (next.schedule && (!next.days || next.start === next.end))) {
-    error(tab === 'schedule' ? t('Select workdays and different start and end times. Check the idle threshold.','请选择工作日，确保起止时间不同，并检查离席判定时长。') :
-      t('Advance warning must be shorter than the current or pending work interval.','提前预告必须短于当前或待应用方案的工作间隔。'));
+    error(ui.n(key==='idleMinutes'?'validation.idle_timeout':tab==='schedule'?'validation.schedule':'validation.prewarning'));
     renderSettings();
     $("[data-key='" + key + "']")?.focus({preventScroll:true});
     return;
@@ -283,8 +286,9 @@ function statusText() {
 }
 
 function dotState() {
-  if (engine.paused || engine.blocked || engine.awayAt !== null || engine.suppressed && engine.phase !== 'rest' ||
+  if (engine.paused || engine.blocked || engine.awayAt !== null ||
     engine.phase === 'ready' || !engine.next) return 'inactive';
+  if (engine.suppressed && engine.phase !== 'rest') return 'deferred';
   return { rest:'resting', warning:'attention', waiting:'attention', deferred:'deferred' }[engine.phase] || 'working';
 }
 
@@ -299,6 +303,9 @@ function syncWindow() {
   const win = $('#window');
   win.classList.toggle('zoom',zoomed);
   win.classList.toggle('sidebar-hidden',!sidebar);
+  const toggle = win.querySelector('[data-act=sidebar]');
+  toggle.title = ui.n(sidebar?'settings.sidebar.hide':'settings.sidebar.show');
+  toggle.setAttribute('aria-label',toggle.title);
   syncDesktopWindow(win,$('#dock-minimized'),windowState);
   $('#foreground-app').textContent = windowState === 'open' ? 'Tick Rest' : 'Finder';
   $('#dock-settings').classList.toggle('dock-running',windowState !== 'closed');
@@ -363,13 +370,10 @@ function showCard() {
   const kind = demonstrating ? (p.shortEnabled ? 'short' : p.longEnabled ? 'long' : 'short') : engine.kind;
   const waiting = !demonstrating && engine.phase === 'waiting';
   const gentle = (demonstrating ? previewStyle : s.style) === 'gentle';
-  if (!gentle) $('#card').classList.remove('folded');
+  if (!gentle || screen.hidden) setCardFolded($('#card'),false);
   if (screen.hidden) {
-    $('#mini-idea').open = false;
     previousFocus = document.activeElement;
     resetCard();
-    $('#card').classList.remove('folded');
-    $('#card [data-act=collapse]').setAttribute('aria-expanded','true');
     if (!demonstrating && s.sound) chime(s.tone);
   }
   hideMenu();
@@ -378,36 +382,35 @@ function showCard() {
   if ($('#result-dialog').open) $('#result-dialog').close();
   screen.className = gentle ? `gentle ${s.position} ${s.size}` : s.background;
   screen.hidden = false;
-  $('#preview-shell').hidden = !demonstrating;
-  $('#card .card-title > svg').outerHTML = icon(kind === 'long' ? 'walk' : 'eye');
-  $('#kind').textContent = ui.kindTitle(p,kind) + (demonstrating ? t(' · Preview',' · 预览') : engine.quick ? t(' · Demo',' · 快速体验') : '');
-  const ideas = kind === 'long' || p.id === 'fiftyTen' || p.base === 'fiftyTen' ?
-    t(['Stand up and walk a little.','Gently roll your shoulders.','Stretch your arms and back.','Get a glass of water.','Take a few slow breaths.'],
-      ['站起来走一走。','轻轻活动肩膀。','伸展手臂和背部。','起身喝杯水。','慢慢做几次深呼吸。']) :
-    t(['Look out of a window or across the room.','Relax your eyes and blink slowly.','Let your gaze settle on a distant object.',
-      'Close your eyes briefly and relax your shoulders.','Look away from the screen and breathe slowly.'],
-      ['抬起头，看看窗外或房间另一端。','放松眼睛，慢慢眨眼。','让目光停在远处的物体上。','短暂闭上眼睛，放松肩膀。','把视线移开屏幕，慢慢呼吸。']);
-  const idea = demonstrating ? t('This preview doesn’t count toward your break statistics.','此预览不计入休息统计。') : ideas[Math.max(0,engine.idea-1)%ideas.length];
-  $('#idea').textContent = idea;
+  $('#protection-preview')?.close();
+  const { n } = ui;
+  $('#card .card-title > svg').outerHTML = icon(kind==='long'?'walk':gentle?'eye':'leaf');
+  $('#kind').textContent = ui.kindTitle(p,kind);
+  const idea = p.model==='dual' ? n('idea.'+kind+'.'+(Math.max(0,engine.idea-1)%5)) :
+    n(p.model==='single' && (p.id==='eye202020'||p.base==='eye202020')?'plan.eye_idea':'plan.movement_idea');
+  $('#idea').textContent = demonstrating && !gentle ? n('rest.preview') : idea;
   $('#mini-idea p').textContent = idea;
   const roundNote = $('#round-note');
   roundNote.hidden = demonstrating || engine.quick || p.model !== 'rounds';
-  roundNote.textContent = (engine.midFocus ? t('Break during round {n} of {total}','第 {n} / {total} 轮专注中的休息') :
-    t('Break after round {n} of {total}','第 {n} / {total} 轮专注后的休息'))
-    .replace('{n}',engine.focusRound).replace('{total}',p.rounds);
-  $('#card small').textContent = waiting ? t('Waiting for you to start','等待你开始休息') : t('Break time remaining','休息剩余时间');
+  roundNote.textContent = n(engine.midFocus?'plan.rest_mid_focus':'plan.rest_after_focus',engine.focusRound,p.rounds);
+  $('#card small').hidden = demonstrating && !gentle;
+  $('#card small').textContent = n(demonstrating?'rest.preview':waiting?'rest.waiting':'rest.running');
   const limit = engine.postponed >= engine.limit;
-  const skipResult = pending ? t('Apply the pending plan','应用待生效方案') :
-    p.model !== 'rounds' || engine.quick ? '' :
-    engine.midFocus ? t('Resume this focus round','继续本轮专注') :
-    engine.round >= p.rounds ? t('Start a new focus group','开始新一组专注') : t('Start the next focus round','开始下一轮专注');
-  const skip = button('skip',t('Skip','跳过'),`title="${skipResult}"${!engine.quick && !waiting ? ' class="prominent"' : ''}`);
-  const postpone = button('later',t('Remind in ','延后 ') + duration(engine.delay),limit ? 'disabled' : '');
+  const skipResult = demonstrating ? '' : pending ? n('plan.skip_apply_plan',ui.planTitle(pending)) :
+    p.model!=='rounds' || engine.quick ? '' :
+    engine.midFocus ? n('plan.skip_resume_focus',engine.focusRound,time(p.interval-engine.short)) :
+    engine.round>=p.rounds ? n('plan.skip_new_group',time(p.interval)) : n('plan.skip_next_focus',engine.round+1,time(p.interval));
+  const skip = button('skip',n('rest.skip'),`title="${skipResult}"${!engine.quick && !waiting ? ' class="prominent"' : ''}`);
+  const postpone = button('later',engine.quick ? t('Remind in ','延后 ') + duration(engine.delay) : n('rest.defer',engine.delay/60),limit ? 'disabled' : '');
   const early = button('end',t('End early','提前结束'));
-  $('#actions').innerHTML = demonstrating ? button('closePreview',t('Done','完成'),'class="prominent"') :
-    waiting ? button('now',t('Start break','开始休息'),'class="prominent"') + postpone + skip :
+  $('#actions').innerHTML = demonstrating ? button('closePreview',n('common.close'),'class="prominent"') :
+    waiting ? button('now',n('rest.start'),'class="prominent"') + postpone + skip :
     engine.quick ? button('pause',engine.paused ? t('Resume','继续') : t('Pause','暂停'),'class="prominent"') + postpone + skip + early :
-    skip + postpone + early;
+    skip + postpone;
+  if (!demonstrating && limit) {
+    $('#actions').insertAdjacentHTML('beforeend','<span>'+n(engine.limit?'rest.defer_limit':'rest.defer_disabled')+'</span>');
+  }
+  if (skipResult) $('#actions').insertAdjacentHTML('beforeend','<span>'+n('rest.skip_result',skipResult)+'</span>');
   const local = demonstrating || displays.includeMain;
   desktop.classList.toggle('external-reminder',!local);
   for (const node of [$('.bar'),$('#workspace'),$('#dock')]) node.inert = local && !gentle;
@@ -429,11 +432,13 @@ function closeNotification() {
 }
 
 function warn(deliver) {
-  const title = t('Break coming up','即将休息');
-  $('#notice').innerHTML = icon('leaf') + title + '<span data-time></span>' + button('now',t('Start now','立即开始'));
+  const kind=engine.next;
+  const seconds=engine.quick?20:kind==='long'?engine.plan.longDuration:engine.plan.duration;
+  const title=ui.n('warning.body',engine.quick?3:s.warning,ui.kindTitle(engine.plan,kind),duration(seconds));
+  $('#notice').innerHTML = icon('leaf') + '<div><b>Tick Rest</b>'+title+'</div>';
   if (!deliver) return;
   if (s.sound) chime(s.tone);
-  if (!engine.quick && s.notifications) warningNotifications.show('Tick Rest',title + ' · ' + time(engine.remaining));
+  if (!engine.quick && s.notifications) warningNotifications.show('Tick Rest',title);
 }
 
 function update(now = Date.now()) {
@@ -486,12 +491,13 @@ function update(now = Date.now()) {
   const statusLabel = 'Tick Rest · ' + (status.rows[0] || statusText());
   if ($('#status').getAttribute('aria-label') !== statusLabel) $('#status').setAttribute('aria-label',statusLabel);
   $('#status i').style.backgroundColor = s[dotState()];
-  const remaining = time(engine.remaining);
-  $$('[data-time]').forEach(node => {
-    const text = node.closest('#card') && previewUntil ? time((previewUntil-now)/1000) : remaining;
-    if (node.textContent !== text) node.textContent = text;
-  });
-  displays.render(screen,!screen.hidden && !previewUntil,remaining,t,ui.locale);
+  const remaining = previewUntil ? '00:05' : time(engine.remaining);
+  const compact = previewUntil ? ui.n('rest.compact_preview',remaining) :
+    engine.phase === 'waiting' ? ui.n('rest.compact_waiting') : ui.n('rest.compact_running',remaining);
+  const timer = $('#card [data-time]');
+  const text = $('#card').classList.contains('folded') ? compact : remaining;
+  if (timer.textContent !== text) timer.textContent = text;
+  displays.render(screen,!screen.hidden && !previewUntil,remaining,compact,t,ui.locale);
   const date = new Date(now), clock = clockFormat.format(date);
   if ($('#system-date').textContent !== clock) $('#system-date').textContent = clock;
   if (menu.open) {
@@ -536,20 +542,20 @@ function beginBreak(kind) {
 
 function showSetup() {
   const setup = $('#setup-dialog');
-  const headings = [t('Welcome to Tick Rest','欢迎使用 Tick Rest'),t('Choose a break plan','选择休息方案'),
-    t('Choose a reminder style','选择提醒方式'),t('Ready when you are','准备就绪')];
+  const { n } = ui;
+  const headings = ['intro_title','rhythm','style','ready'].map(key=>n('welcome.'+key));
   const items = (list, labels, value, type, descriptions = []) => `<div class="setup-choices">
     ${list.map((id,index)=> button(type,`${labels[index]}${descriptions[index] ? `<small>${descriptions[index]}</small>` : ''}`,
       `data-value="${id}" aria-pressed="${id === value}"`)).join('')}</div>`;
   const body = [
-    `<p>${t('Build a habit of looking away, moving and taking breaks during computer work. You can adjust everything later in Settings.','在用电脑时养成定期远眺、起身活动和休息的习惯。你随时可以在设置中调整。')}</p>`,
-    items(options.plan.slice(0,4),ui.labels.plan,setupPlan,'setupPlan',ui.descriptions),
-    items(options.style,ui.labels.style,setupStyle,'setupStyle') +
-      items(['auto','manual'],t(['Start automatically','Start manually'],['自动开始','手动开始']),setupManual ? 'manual' : 'auto','setupManual') +
-      button('setupPreview',t('Preview reminder','预览提醒'),`class="link" ${engine.kind ? 'disabled' : ''}`),
+    `<p>${n('welcome.intro_body')}</p>`,
+    items(options.plan.slice(0,4),ui.labels.plan,setupPlan,'setupPlan',options.plan.slice(0,4).map(key=>n('welcome.plan.'+key))),
+    items(options.style,ui.labels.style,setupStyle,'setupStyle',options.style.map(key=>n('welcome.style.'+key))) +
+      items(['auto','manual'],[n('start_mode.automatic'),n('start_mode.manual')],setupManual ? 'manual' : 'auto','setupManual') +
+      button('setupPreview',n('reminder.preview'),`class="link" ${engine.kind ? 'disabled' : ''}`),
     `<p>${t('Start real time mode to follow your plan, or try the short walkthrough with Quick demo.','使用正常计时按方案运行，或者先用快速体验试一次。')}</p>`,
   ][setupStep];
-  setup.innerHTML = `<div class="setup-mark">${icon('leaf')} Tick Rest · ${setupStep+1}/4</div>
+  setup.innerHTML = `<div class="setup-mark">${icon('leaf')} Tick Rest · ${n('welcome.step',setupStep+1)}</div>
     <h2 id="setup-title">${headings[setupStep]}</h2>${body}<div class="dialog-actions">
     ${button(setupStep ? 'setupBack' : 'setupClose',setupStep ? t('Back','上一步') : t('Close','关闭'))}
     ${button(setupStep===3 ? 'setupDone' : 'setupNext',setupStep===3 ? t('Done','完成') : t('Continue','继续'),'class="primary"')}</div>`;
@@ -703,17 +709,17 @@ const actions = {
   skip: () => engine.finish('skipped'),
   end: () => engine.finish('ended'),
   later: () => engine.postpone(),
-  collapse: b => {
+  collapse: () => {
     resetCard();
-    b.setAttribute('aria-expanded',String(!$('#card').classList.toggle('folded')));
+    setCardFolded($('#card'),!$('#card').classList.contains('folded'));
   },
   restorePlan: () => { draft = preset(draft.basePlan || (draft.plan === 'custom' ? 'tickrest' : draft.plan)); renderSettings(); },
   cancelPlan: () => { draft = { ...reference }; renderSettings(); },
   cancelPending: () => { pending = null; resetDraft(s); renderSettings(); },
   applyPlan: () => applyPlan(draft),
   position: b => { apply('position',b.dataset.position); $('[data-position='+s.position+']')?.focus({preventScroll:true}); },
-  protectionPreview: () => { $('#protection-preview').hidden = false; },
-  closeProtectionPreview: () => { $('#protection-preview').hidden = true; },
+  protectionPreview: () => { $('#protection-preview').showModal(); },
+  closeProtectionPreview: () => { $('#protection-preview').close(); },
   centerWallpaper: () => { setAppearance('positionX',50); setAppearance('positionY',50); renderSettings(); },
   resetBackground: () => {
     Object.assign(s,{ background:defaults.background, color:defaults.color, from:defaults.from, to:defaults.to });
@@ -732,7 +738,14 @@ const actions = {
     renderSettings();
   },
   solidPreset: b => apply('color',solidPresets[Number(b.dataset.index)]),
+  builtInWallpaper: b => setAppearance('builtIn',b.dataset.value,true),
+  selectStop: b => {
+    selectedStop=Number(b.dataset.index);
+    renderSettings();
+    $('.color-stop[aria-pressed=true]').focus({preventScroll:true});
+  },
   gradientPreset: b => {
+    selectedStop=0;
     const index = Number(b.dataset.index);
     appearance = backgroundFrom({ ...appearance, kind:index===5 ? 'radial' : 'linear', angle:45,
       centerX:50, centerY:50, radius:100, stops:stopList(gradientPresets[index]) },s);
@@ -746,9 +759,10 @@ const actions = {
     const sorted = [...appearance.stops].sort((a,b)=>a.at-b.at);
     const pairs = sorted.slice(1).map((stop,i)=>({ gap:stop.at-sorted[i].at, at:Math.round((stop.at+sorted[i].at)/2), color:sorted[i].color }));
     const widest = pairs.sort((a,b)=>b.gap-a.gap)[0];
+    selectedStop=appearance.stops.length;
     setAppearance('stops',[...appearance.stops,{at:widest.at,color:widest.color}],true);
   },
-  removeStop: b => { if (appearance.stops.length>2) setAppearance('stops',appearance.stops.filter((_,i)=>i!==Number(b.dataset.index)),true); },
+  removeStop: b => { selectedStop=0; if (appearance.stops.length>2) setAppearance('stops',appearance.stops.filter((_,i)=>i!==Number(b.dataset.index)),true); },
   reverseStops: () => setAppearance('stops',appearance.stops.map(stop=>({ ...stop,at:100-stop.at })).reverse(),true),
   chooseWallpaper: b => setAppearance('custom',b.dataset.id,true),
   removeWallpaper: async () => {
@@ -772,7 +786,7 @@ const actions = {
     const cleared = write('statistics',{});
     save();
     $('#clear-dialog').close();
-    storageNotice = cleared ? t('Break statistics cleared.','已清除休息统计。') :
+    storageNotice = cleared ? ui.n('data.clear_success') :
       t('Could not save the change in this browser.','当前浏览器无法保存此修改。');
     renderSettings();
   },
@@ -849,9 +863,65 @@ $('#app').addEventListener('click',event => {
   save();
 });
 
+function updateSlider(field,value) {
+  if (!field) return;
+  field.value = value;
+  field.style.setProperty('--progress',100*(value-field.min)/(field.max-field.min)+'%');
+  field.closest('label').querySelector('output').textContent = field.value;
+}
+
+function moveStop(index,at) {
+  const stops = appearance.stops.map((stop,i)=>i===index ? {...stop,at} : stop);
+  setAppearance('stops',stops,false);
+  const rail = $('.gradient-rail');
+  const knob = rail.querySelector('[data-index="'+index+'"]');
+  knob.style.left = at+'%';
+  knob.setAttribute('aria-label',ui.n('background.stop_accessibility',at));
+  rail.style.setProperty('--stops',[...stops].sort((a,b)=>a.at-b.at).map(stop=>stop.color+' '+stop.at+'%').join(','));
+  updateSlider($('[data-stop="'+index+'.at"]'),at);
+}
+
+$('#app').addEventListener('pointerdown',event=>{
+  const target = event.target.closest('.color-stop,[data-adjust]');
+  if (!target || event.button!==0) return;
+  const {adjust,index} = target.dataset;
+  const rect = (adjust ? target : target.parentElement).getBoundingClientRect();
+  const prefix = adjust==='image'?'position':'center';
+  const initial = appearance;
+  const percent = value=>Math.round(Math.min(100,Math.max(0,value)));
+  target.setPointerCapture(event.pointerId);
+  let changed = false;
+  target.onpointermove = e=>{
+    if (e.pointerId!==event.pointerId) return;
+    changed = true;
+    if (!adjust) {
+      selectedStop = Number(index);
+      moveStop(selectedStop,percent(100*(e.clientX-rect.left)/rect.width));
+      return;
+    }
+    for (const axis of ['X','Y']) {
+      const key = prefix+axis;
+      const distance = e['client'+axis]-event['client'+axis];
+      const size = axis==='X'?rect.width:rect.height;
+      const origin = axis==='X'?rect.left:rect.top;
+      const value = percent(adjust==='image' ? initial[key]-distance*100/size : (e['client'+axis]-origin)*100/size);
+      setAppearance(key,value,false);
+      updateSlider($('[data-appearance="'+key+'"]'),value);
+    }
+  };
+  target.onlostpointercapture = ()=>{
+    target.onpointermove = null;
+    if (changed && !adjust) renderSettings();
+  };
+});
+
+
 $('#app').addEventListener('input',event => {
   const field = event.target;
-  if (field.dataset.appearance && field.type === 'range') setAppearance(field.dataset.appearance,field.valueAsNumber,false);
+  if (field.type!=='range') return;
+  updateSlider(field,field.valueAsNumber);
+  if (field.dataset.appearance) setAppearance(field.dataset.appearance,field.valueAsNumber,false);
+  if (field.dataset.stop) moveStop(selectedStop,field.valueAsNumber);
 });
 
 $('#app').addEventListener('change',event => {
@@ -878,7 +948,10 @@ $('#app').addEventListener('change',event => {
     tick();
     apply(key,key === 'manual' ? value === 'manual' : key === 'warning' ? Number(value) : value);
   }
-  if (draft) editDraft(draft,value);
+  if (draft) {
+    if (field.type==='number' && !field.validity.valid) renderSettings();
+    else editDraft(draft,value);
+  }
   if (aKey) {
     setAppearance(aKey,value,field.type !== 'range');
     $('[data-appearance="'+aKey+'"]')?.focus({preventScroll:true});
@@ -933,7 +1006,6 @@ document.addEventListener('keydown',e => {
       const share = $('.native-share-menu:not([hidden])'); share.hidden = true;
       share.parentElement.querySelector('[data-act=shareMenu]')?.setAttribute('aria-expanded','false');
     }
-    else if ($('#protection-preview:not([hidden])')) $('#protection-preview').hidden = true;
     else if (previewUntil) actions.closePreview();
     else if (!screen.hidden) engine.finish(engine.phase === 'waiting' ? 'skipped' : 'ended');
     else desktop.classList.remove('expanded');
@@ -946,7 +1018,13 @@ for (const type of ['keydown','pointerdown','pointermove','wheel']) {
 }
 
 mount();
-loadWallpapers().then(items=>{ wallpapers=items; renderSettings(); }).catch(()=>{});
+loadWallpapers().then(items=>{
+  wallpapers = items;
+  // Loading saved images must not replace unrelated controls during interaction.
+  if (appearance.source !== 'custom' || s.background !== 'wallpaper') return;
+  if (tab === 'style') renderSettings();
+  else applyBackground(desktop,s,appearance,wallpapers);
+}).catch(()=>{});
 window.addEventListener('popstate',changeLanguage);
 window.addEventListener('resize',()=>{ resetWindow(); resetCard(); menu.position(); });
 window.addEventListener('pagehide',()=>{ closeNotification(); displays.close(); save(); });

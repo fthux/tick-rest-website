@@ -1,40 +1,36 @@
 import { icon, time, escape } from './ui.js';
 
-const format = (pattern, fields) => pattern.replace(/\{(\w+)\}/g, (_, key) => fields[key] ?? '');
-
 export function menuPresentation(engine, ui, introduced, exited) {
-  const { t, kindTitle, pauseTime } = ui;
+  const { t, n, kindTitle, pauseTime } = ui;
   const { plan, phase, paused, pauseUntil, kind, next, quick } = engine;
   const ready = phase === 'ready', resting = phase === 'rest';
   const dual = plan.model === 'dual' && !quick, rounds = plan.model === 'rounds' && !quick;
   const inactive = paused || engine.awayAt !== null || engine.blocked;
-  const later = t('Remind later','稍后提醒'), due = t('Break due','该休息了');
+  const later = n('menu.later_short'), due = n('menu.due_state');
   const label = k => kindTitle(plan,k);
-  const dueFor = k => format(t('{name} is due','{name}时间到了'),{name:label(k)});
-  const round = { n:engine.focusRound, total:plan.rounds };
-  const postponed = (k, seconds) => format(t('{name} postponed · {clock} remaining','{name}已推迟 · 还剩 {clock}'),{name:label(k),clock:time(seconds)});
-  const menuClock = exited ? '' : resting ? time(engine.remaining) : inactive ? t('Paused','已暂停') :
-    phase === 'waiting' && kind ? (dual ? kind === 'long' ? t('Movement break due','该起身活动了') :
-      t('Eye break due','该让眼睛休息了') : dueFor(kind)) :
+  const dueFor = k => n('menu.due',label(k));
+  const postponed = (k,seconds) => n('state.deferred',label(k),time(seconds));
+  const menuClock = exited ? '' : resting ? time(engine.remaining) : inactive ? n('menu.paused_short') :
+    phase === 'waiting' && kind ? (dual ? kind === 'long' ? n('menu.due_long') :
+      n('menu.due_short') : dueFor(kind)) :
     phase === 'deferred' || engine.suppressed && engine.due <= 0 ? later : ready ?
       t('Ready','准备就绪') : next ? time(engine.due) : '';
   let state = null;
   if (exited) state = t('Tick Rest is closed','Tick Rest 已退出');
   else if (paused) state = pauseUntil !== null
-    ? format(t('Paused · Resumes at {time}','已暂停 · {time} 恢复'),{ time:pauseTime.format(pauseUntil) })
-    : t('Paused · Resume manually','已暂停 · 请手动恢复');
-  else if (engine.awayAt !== null) state = t('Inactive','离席暂停');
-  else if (engine.blocked && !resting) state = t('Outside work hours','非工作时段');
+    ? n('state.pause_until',pauseTime.format(pauseUntil)) : n('state.paused');
+  else if (engine.awayAt !== null) state = n('state.away');
+  else if (engine.blocked && !resting) state = n('state.outside');
   else if (engine.suppressed && !resting) state = t('Tab hidden','标签页在后台');
-  else if (resting) state = format(t('{name} in progress · {clock}','{name}进行中 · {clock}'),{name:label(kind),clock:time(engine.remaining)});
-  else if (phase === 'waiting') state = t('Waiting to start a break','等待开始休息');
+  else if (resting) state = n('state.resting',label(kind),time(engine.remaining));
+  else if (phase === 'waiting') state = n('menu.waiting');
   else if (phase === 'deferred') state = engine.remaining > 0 ?
-    format(t('Remind later ({clock})','稍后提醒（{clock}）'),{clock:time(engine.remaining)}) : later;
+    n('menu.later_countdown',time(engine.remaining)) : later;
   else if (ready) state = t('Ready','准备就绪');
-  else if (!next) state = t('Break reminders are off','休息提醒已关闭');
+  else if (!next) state = n('state.reminders_off');
   else if (engine.due <= 0) state = due;
-  else if (phase === 'warning') state = format(t('{name} starts soon · {clock} remaining','{name}即将开始 · 还有 {clock}'),{name:label(next),clock:time(engine.due)});
-  else if (!rounds) state = t('Reminders active','提醒已开启');
+  else if (phase === 'warning') state = n('state.break_soon',label(next),time(engine.due));
+  else if (!rounds) state = n('state.running');
 
   const rows = [], commands = [];
   if (exited) {
@@ -43,17 +39,15 @@ export function menuPresentation(engine, ui, introduced, exited) {
   } else {
     if (state) rows.push(state);
     if (rounds && engine.roundKind) {
-      rows.push(format(engine.midFocus ? t('Break during round {n} of {total}','第 {n} / {total} 轮专注中的休息') :
-        t('Break after round {n} of {total}','第 {n} / {total} 轮专注后的休息'),round));
+      rows.push(n(engine.midFocus?'plan.rest_mid_focus':'plan.rest_after_focus',engine.focusRound,plan.rounds));
     }
     const kinds = dual ? ['short','long'].filter(k => engine.enabled(k)) : next ? [next] : [];
     if (!resting) for (const k of kinds) {
       const remaining = engine.countdown(k);
-      const fields = { ...round, name:label(k), clock:time(remaining) };
       if (phase === 'waiting' && kind === k) rows.push(dueFor(k));
       else if (phase === 'deferred' && kind === k) rows.push(remaining > 0 ? postponed(k,remaining) : dueFor(k));
-      else if (rounds && !engine.roundKind) rows.push(format(t('Focus {n}/{total}: {clock} remaining','专注 {n}/{total} · 剩余 {clock}'),fields));
-      else rows.push(remaining > 0 ? format(t('{name}: {clock} remaining','距离{name}还有 {clock}'),fields) : dueFor(k));
+      else if (rounds && !engine.roundKind) rows.push(n('plan.focus_remaining',engine.focusRound,plan.rounds,time(remaining)));
+      else rows.push(remaining > 0 ? n('menu.remaining',label(k),time(remaining)) : dueFor(k));
     }
     if (!introduced && ready) commands.push([
       { action:'welcome', label:t('Continue setup','继续引导') },
@@ -63,35 +57,35 @@ export function menuPresentation(engine, ui, introduced, exited) {
     if (ready) breakActions.push({ action:'run', label:quick ? t('Start demo','开始体验') : t('Start timer','开始计时') });
     if (!resting && engine.awayAt === null) {
       if (dual) {
-        if (engine.enabled('short')) breakActions.push({ action:'short', label:t('Start eye break now','立即开始护眼休息') });
-        if (engine.enabled('long')) breakActions.push({ action:'long', label:t('Start movement break now','立即起身活动') });
-      } else if (next) breakActions.push({ action:'now', label:t('Start a break now','立即开始休息') });
+        if (engine.enabled('short')) breakActions.push({ action:'short', label:n('menu.start_short') });
+        if (engine.enabled('long')) breakActions.push({ action:'long', label:n('menu.start_long') });
+      } else if (next) breakActions.push({ action:'now', label:n('plan.start_now') });
     }
-    if (kind) breakActions.push({ action:'skip', label:t('Skip','跳过') });
-    if (paused) breakActions.push({ action:'resumeTimer', label:t('Resume reminders','恢复提醒') });
-    else if (!ready) breakActions.push({ action:'pauseMenu', label:t('Pause reminders','暂停提醒'), children:[
-      { action:'pause15', label:t('Pause for 15 minutes','暂停 15 分钟') },
-      { action:'pause60', label:t('Pause for 1 hour','暂停 1 小时') },
-      { action:'pauseToday', label:t('Pause for today','今天不再提醒') },
-      { action:'pauseIndefinite', label:t('Until manually resumed','暂停，直到手动恢复') },
+    if (kind) breakActions.push({ action:'skip', label:n('rest.skip') });
+    if (paused) breakActions.push({ action:'resumeTimer', label:n('menu.resume') });
+    else if (!ready) breakActions.push({ action:'pauseMenu', label:n('menu.pause'), children:[
+      { action:'pause15', label:n('menu.pause_15') },
+      { action:'pause60', label:n('menu.pause_60') },
+      { action:'pauseToday', label:n('menu.pause_today') },
+      { action:'pauseIndefinite', label:n('menu.pause_indefinite') },
     ] });
-    if (rounds && !ready) breakActions.push({ action:'restartRound', label:t('Restart current focus session','重新开始本轮专注') },
-      { action:'restartGroup', label:t('Restart this set of sessions','重新开始本组') });
+    if (rounds && !ready) breakActions.push({ action:'restartRound', label:n('plan.restart_round') },
+      { action:'restartGroup', label:n('plan.restart_group') });
     if (breakActions.length) commands.push(breakActions);
     commands.push([
-      { action:'settingsMenu', label:t('Settings…','设置…'), symbol:'gear' },
-      { action:'about', label:t('About','关于'), symbol:'info' },
-      { action:'checkUpdates', label:t('Check for updates…','检查更新…'), symbol:'refresh' },
+      { action:'settingsMenu', label:n('menu.settings'), symbol:'general' },
+      { action:'about', label:n('menu.about'), symbol:'info' },
+      { action:'checkUpdates', label:n('update.check'), symbol:'refresh' },
     ]);
-    commands.push([{ action:'quit', label:t('Quit Tick Rest','退出 Tick Rest'), symbol:'power' }]);
+    commands.push([{ action:'quit', label:n('menu.quit'), symbol:'power' }]);
   }
-  return { rows, commands, clock:menuClock, symbol:inactive || exited ? 'pauseCircle' : 'statusLeaf' };
+  return { rows, commands, clock:menuClock, symbol:paused || engine.awayAt!==null || exited ? 'pauseCircle' : 'statusLeaf' };
 }
 
 const itemMarkup = ({action,label,symbol,children}) => `<button type="button" class="mac-menu-item" role="menuitem" tabindex="-1"
     data-act="${action}"${children ? ' aria-haspopup="menu" aria-expanded="false" aria-controls="pause-submenu"' : ''}>
     ${symbol ? icon(symbol) : ''}<span>${escape(label)}</span>${children ? icon('chevron') : ''}
-    ${action === 'settingsMenu' ? '<kbd>⌘ ,</kbd>' : ''}</button>`;
+    ${action === 'settingsMenu' ? '<kbd>⌘ ,</kbd>' : action==='quit' ? '<kbd>⌘ Q</kbd>' : ''}</button>`;
 
 export class StatusMenu {
   constructor(root, trigger) {

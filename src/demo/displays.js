@@ -1,4 +1,4 @@
-import { draggable } from './shell.js';
+import { draggable, setCardFolded } from './shell.js';
 
 // A companion window is opened explicitly on each display. This keeps the main
 // scheduler in one tab and respects popup and fullscreen user-activation rules.
@@ -10,7 +10,7 @@ export class Displays {
     this.change = change;
     this.onAction = onAction;
     this.windows = new Map();
-    this.scope = ['current','all','selected'].includes(preferences?.scope) ? preferences.scope : 'current';
+    this.scope = ['all','current','selected'].includes(preferences?.scope) ? preferences.scope : 'all';
     this.selected = typeof preferences?.selected === 'string' && /^-?\d+,-?\d+,\d+,\d+$/.test(preferences.selected) ? preferences.selected : '';
     this.details = null;
   }
@@ -107,8 +107,9 @@ export class Displays {
       }
       const act = clicked.dataset.act;
       if (act === 'collapse') {
-        const folded = doc.getElementById('card').classList.toggle('folded');
-        clicked.setAttribute('aria-expanded',String(!folded));
+        const card = doc.getElementById('card');
+        setCardFolded(card,!card.classList.contains('folded'));
+        this.change();
       } else if (act) this.onAction(act);
     });
     doc.addEventListener('keydown', event => {
@@ -141,7 +142,7 @@ export class Displays {
     setTimeout(()=>{ marker.hidden = true; },2500);
   }
 
-  render(source, active, remaining, t, locale) {
+  render(source, active, remaining, compact, t, locale) {
     const targets = new Set(this.targets.map(item => item.key));
     for (const [key,entry] of this.windows) {
       if (entry.popup.closed) {
@@ -176,11 +177,11 @@ export class Displays {
         const cloned = target.querySelector('#card');
         cloned.style.translate = '';
         draggable(cloned,target);
-        cloned.classList.remove('folded');
-        cloned.querySelector('[data-act=collapse]').setAttribute('aria-expanded','true');
+        setCardFolded(cloned,false);
       }
       const clock = target.querySelector('[data-time]');
-      if (clock.textContent !== remaining) clock.textContent = remaining;
+      const text = clock.closest('.folded') ? compact : remaining;
+      if (clock.textContent !== text) clock.textContent = text;
     }
   }
 

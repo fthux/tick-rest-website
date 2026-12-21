@@ -45,8 +45,8 @@ test('Pomodoro presents one focus row and distinguishes mid-round and scheduled 
   assert.deepEqual(menu(engine).rows,['Focus 1/4: 25:00 remaining']);
   assert.deepEqual(actions(engine).slice(0,4),['now','pauseMenu','restartRound','restartGroup']);
   engine.now();
-  assert.equal(menu(engine).rows[1],'Break during round 1 of 4');
+  assert.equal(menu(engine).rows[1],'Break during round 1/4');
   engine.finish('skipped');
   engine.tick(1500);
-  assert.equal(menu(engine).rows[1],'Break after round 1 of 4');
+  assert.equal(menu(engine).rows[1],'Break after round 1/4');
 });
